@@ -1,0 +1,309 @@
+"""The execution engine: the only path from a tool call to OpenStack.
+
+Order for every call: validate input, resolve scope, authorize, confirmation (HIGH), run the
+handler in a bounded worker thread with a deadline, normalize errors, audit, size cap.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+import anyio
+import anyio.to_thread
+from pydantic import BaseModel, ValidationError
+
+from openstack_mcp.config.settings import Settings
+from openstack_mcp.core.connection import ConnectionManager
+from openstack_mcp.core.errors import ErrorCategory, ToolError, normalize_exception
+from openstack_mcp.core.scope import ExecutionScope, ScopeView, resolve_scope
+from openstack_mcp.security.audit import AuditLog
+from openstack_mcp.security.confirmation import ConfirmationManager
+from openstack_mcp.security.policy import PolicyEngine, Risk
+from openstack_mcp.tools.spec import Confirmation, Preview, PreviewFn, Status, ToolSpec
+
+log = logging.getLogger(__name__)
+
+
+class ExecutionContext:
+    """What a handler sees. Created per call; handlers run in a worker thread."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        scope: ExecutionScope | None,
+        conn: Any = None,
+        project_id: str | None = None,
+    ) -> None:
+        self.settings = settings
+        self.scope = scope
+        self._conn = conn
+        self._project_id = project_id
+        self.warnings: list[str] = []
+        self.status: Status | None = None
+        self.targets: list[str] = []
+
+    @property
+    def conn(self) -> Any:
+        if self._conn is None:
+            raise ToolError(ErrorCategory.INTERNAL, "This tool has no OpenStack connection.")
+        return self._conn
+
+    @property
+    def project_id(self) -> str | None:
+        return self._project_id
+
+    @property
+    def profile(self) -> Any:
+        if self.scope is None:
+            raise ToolError(ErrorCategory.INTERNAL, "This tool has no scope.")
+        return self.settings.profiles[self.scope.cloud]
+
+    def scope_view(self) -> ScopeView | None:
+        if self.scope is None:
+            return None
+        return ScopeView(
+            cloud=self.scope.cloud,
+            region=self.scope.region,
+            project_id=self._project_id or self.scope.project_id,
+        )
+
+    def list_limit(self, requested: int | None) -> int:
+        limits = self.settings.limits
+        if requested is None:
+            return limits.default_list_limit
+        return max(1, min(requested, limits.max_list_limit))
+
+    def accepted(self) -> None:
+        """Mark the result as accepted by the API but not confirmed in its final state."""
+        self.status = "accepted"
+
+    def warn(self, message: str) -> None:
+        self.warnings.append(message)
+
+
+@dataclass
+class CallOutcome:
+    payload: dict[str, Any]
+    is_error: bool
+    text: str = field(default="")
+
+
+class Executor:
+    def __init__(
+        self,
+        settings: Settings,
+        connections: ConnectionManager,
+        policy: PolicyEngine,
+        confirmations: ConfirmationManager,
+        audit: AuditLog,
+    ) -> None:
+        self.settings = settings
+        self.connections = connections
+        self.policy = policy
+        self.confirmations = confirmations
+        self.audit = audit
+        self._limiter = anyio.CapacityLimiter(settings.limits.worker_threads)
+
+    async def call(self, spec: ToolSpec, arguments: Mapping[str, Any] | None) -> CallOutcome:
+        started = time.monotonic()
+        raw = dict(arguments or {})
+        scope: ExecutionScope | None = None
+        ctx: ExecutionContext | None = None
+        try:
+            args = self._validate(spec, raw)
+            if spec.uses_cloud:
+                scope = resolve_scope(
+                    self.settings,
+                    getattr(args, "cloud", None),
+                    getattr(args, "region", None),
+                    getattr(args, "project", None),
+                )
+                self.policy.authorize(spec.risk, scope.cloud)
+            elif spec.risk > Risk.READ:
+                raise ToolError(ErrorCategory.INTERNAL, "write tools must use a cloud scope")
+
+            canonical = args.model_dump(mode="json")
+            dry_run = bool(getattr(args, "dry_run", False))
+            token = getattr(args, "confirmation_token", None)
+
+            if spec.risk == Risk.HIGH and token is not None and not dry_run:
+                self.confirmations.verify(token, spec.name, canonical, _require(scope))
+
+            needs_preview = spec.risk > Risk.READ and (
+                dry_run or (spec.risk == Risk.HIGH and token is None)
+            )
+
+            ctx, result = await self._run(spec, args, scope, preview=needs_preview)
+
+            if needs_preview:
+                if not isinstance(result, Preview):
+                    raise ToolError(ErrorCategory.INTERNAL, "preview did not return a Preview")
+                confirmation = None
+                if spec.risk == Risk.HIGH and not dry_run:
+                    confirmation = Confirmation(
+                        token=self.confirmations.issue(spec.name, canonical, _require(scope)),
+                        expires_in_seconds=self.confirmations.ttl_seconds,
+                        instructions=(
+                            "Nothing has changed. Show this preview to the user. Only after "
+                            "explicit approval, repeat the identical call with this "
+                            "confirmation_token."
+                        ),
+                    )
+                envelope = spec.result_model(
+                    status="preview",
+                    scope=ctx.scope_view(),
+                    preview=result,
+                    confirmation=confirmation,
+                    warnings=ctx.warnings,
+                )
+                outcome_label = "previewed"
+            else:
+                status: Status = ctx.status or ("ok" if spec.risk == Risk.READ else "completed")
+                envelope = spec.result_model(
+                    status=status, scope=ctx.scope_view(), data=result, warnings=ctx.warnings
+                )
+                outcome_label = "accepted" if status == "accepted" else "succeeded"
+
+            payload = envelope.model_dump(mode="json")
+            # Drop empty optional envelope members only; nested nulls stay (schema-required).
+            for key in ("scope", "data", "preview", "confirmation"):
+                if payload.get(key) is None:
+                    payload.pop(key, None)
+            text = self._serialize(payload)
+            self._audit(spec, raw, scope, ctx, outcome_label, started)
+            return CallOutcome(payload=payload, is_error=False, text=text)
+        except BaseException as exc:  # normalize everything except cancellation
+            if isinstance(exc, anyio.get_cancelled_exc_class()):
+                raise
+            error = normalize_exception(exc)
+            if error.category == ErrorCategory.INTERNAL and not isinstance(exc, ToolError):
+                log.exception("unexpected error in tool %s", spec.name)
+            self._audit(
+                spec, raw, scope, ctx, "denied" if _is_denial(error) else "failed", started, error
+            )
+            payload = {"error": error.to_dict()}
+            if scope is not None:
+                payload["scope"] = {
+                    "cloud": scope.cloud,
+                    "region": scope.region,
+                    "project_id": scope.project_id,
+                }
+            return CallOutcome(payload=payload, is_error=True, text=json.dumps(payload))
+
+    # ------------------------------------------------------------------ helpers
+
+    def _validate(self, spec: ToolSpec, raw: dict[str, Any]) -> BaseModel:
+        try:
+            return spec.input_model.model_validate(raw)
+        except ValidationError as exc:
+            problems = []
+            for err in exc.errors(include_input=False, include_url=False):
+                loc = ".".join(str(p) for p in err["loc"]) or "arguments"
+                problems.append({"field": loc, "problem": err["msg"]})
+            raise ToolError(
+                ErrorCategory.INVALID_ARGUMENT,
+                "The arguments do not match the tool's input schema.",
+                details={"problems": problems[:20]},
+            ) from None
+
+    async def _run(
+        self,
+        spec: ToolSpec,
+        args: BaseModel,
+        scope: ExecutionScope | None,
+        *,
+        preview: bool,
+    ) -> tuple[ExecutionContext, BaseModel]:
+        def work() -> tuple[ExecutionContext, BaseModel]:
+            if scope is None:
+                ctx = ExecutionContext(self.settings, None)
+                return ctx, spec.handler(ctx, args)
+            scoped = self.connections.get(scope)
+            with scoped.semaphore:
+                project_id = scoped.verify(scope)
+                ctx = ExecutionContext(self.settings, scope, scoped.conn, project_id)
+                if preview:
+                    fn = spec.preview or _generic_preview(spec)
+                    return ctx, fn(ctx, args)
+                return ctx, spec.handler(ctx, args)
+
+        timeout = self.settings.limits.call_timeout_seconds
+        try:
+            with anyio.fail_after(timeout):
+                return await anyio.to_thread.run_sync(
+                    work, limiter=self._limiter, abandon_on_cancel=True
+                )
+        except TimeoutError:
+            message = f"The call did not finish within {timeout:.0f} seconds."
+            if spec.risk > Risk.READ and not preview:
+                message += (
+                    " The request may still complete in OpenStack; check the resource state "
+                    "before retrying."
+                )
+            raise ToolError(ErrorCategory.TIMEOUT, message) from None
+
+    def _serialize(self, payload: dict[str, Any]) -> str:
+        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        limit = self.settings.limits.max_response_bytes
+        size = len(text.encode())
+        if size > limit:
+            raise ToolError(
+                ErrorCategory.RESPONSE_TOO_LARGE,
+                f"The result is {size} bytes, above the {limit}-byte limit. Use a smaller "
+                "limit, filters, or fewer fields.",
+            )
+        return text
+
+    def _audit(
+        self,
+        spec: ToolSpec,
+        raw: dict[str, Any],
+        scope: ExecutionScope | None,
+        ctx: ExecutionContext | None,
+        outcome: str,
+        started: float,
+        error: ToolError | None = None,
+    ) -> None:
+        self.audit.record(
+            tool=spec.name,
+            risk=spec.risk,
+            scope=scope,
+            outcome=outcome,
+            argument_names=list(raw),
+            targets=ctx.targets if ctx else None,
+            category=error.category.value if error else None,
+            request_id=error.request_id if error else None,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+
+
+def _is_denial(error: ToolError) -> bool:
+    return error.category in {
+        ErrorCategory.POLICY_DENIED,
+        ErrorCategory.SCOPE_DENIED,
+        ErrorCategory.CONFIRMATION_INVALID,
+        ErrorCategory.FORBIDDEN,
+    }
+
+
+def _require(scope: ExecutionScope | None) -> ExecutionScope:
+    if scope is None:
+        raise ToolError(ErrorCategory.INTERNAL, "write tool without scope")
+    return scope
+
+
+def _generic_preview(spec: ToolSpec) -> PreviewFn:
+    def preview(ctx: ExecutionContext, args: BaseModel) -> Preview:
+        return Preview(
+            action=spec.name,
+            risk=spec.risk.label,
+            consequences=[spec.description.strip().splitlines()[0]],
+            notes=["Generic preview: arguments were validated; no OpenStack call was made."],
+        )
+
+    return preview

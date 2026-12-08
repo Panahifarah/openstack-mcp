@@ -1,0 +1,64 @@
+# Security model
+
+## Assets
+
+- OpenStack credentials: passwords, application-credential secrets, tokens, CA material.
+- Infrastructure in every reachable cloud and project.
+- Secret data held by services: Barbican payloads, keypair private keys, rescue and admin passwords, Cinder `connection_info`, Heat parameters marked hidden.
+- The audit trail.
+
+## Trust boundaries and threats
+
+| Boundary | Threat | Control |
+|---|---|---|
+| Model → server (tool arguments) | Prompt-injected or hallucinated destructive call | Read-only default; risk tiers; tools above policy not registered; HIGH needs preview + token (+ elicitation where supported); no bulk-by-substring operations; strict schemas with enums |
+| Model → server | Scope escape (other project, cloud or region; resource ID from another project) | Scope enums from allowlists; explicit scope echoed in every result; ownership check on project-owned resources; post-auth `current_project_id` check; separate `Connection` per scope |
+| Model → server | Server-side request forgery, arbitrary URLs, shell | No URL, path or shell parameters anywhere; declared REST operations only; URL-import parameters (Glance web-download) are HIGH risk and disabled unless the profile allows them |
+| Server → model (results) | Secret disclosure | Output **field allowlists** (never denylists); secret-bearing fields never modelled; Barbican payloads, private keys and admin passwords never returned; size cap |
+| Server → logs | Credential leakage | Logs go to stderr only; SDK and keystoneauth loggers capped at WARNING with a redaction filter (tokens, `X-Auth-Token`, `password`, `secret`, `application_credential_secret`); config errors never echo values |
+| Client → server (HTTP) | Unauthenticated access, DNS rebinding | Loopback bind by default; non-loopback requires a bearer token (constant-time compared, from env or file); allowed Host/Origin lists; TLS terminated by a reverse proxy or uvicorn certs; no token passthrough to OpenStack |
+| Server → OpenStack | MITM | TLS verification on; `verify: false` or `http://` auth URL refused unless the profile sets `allow_insecure: true` |
+| Server → OpenStack | Privilege beyond intent | Keystone RBAC is the real boundary: use a least-privilege role (reader, or member with an application credential restricted by access rules). This server's policy is defence in depth, **not** a replacement |
+
+## Authorization layers (all must pass)
+
+1. **Registration:** the tool exists only if its risk is at or below the profile's `max_risk`.
+2. **Executor policy:** re-checks mode, risk, toolset and scope allowlists on every call.
+3. **Ownership:** for project-owned resources, the fetched resource's `project_id` must equal the scope's project.
+4. **Confirmation:** HIGH operations need a valid single-use token from a preview of the *same* tool, arguments and scope.
+5. **OpenStack policy:** Keystone and oslo.policy decide. A 403 is reported as `forbidden` and is never worked around.
+
+## Confirmation tokens
+
+- HMAC-SHA256 over the tool name, canonical JSON arguments (excluding the token), scope, expiry and a nonce.
+- The key is random per process, so tokens do not survive a restart.
+- Single use: nonces are kept in memory until expiry.
+- Default TTL: 300 s.
+- A token proves only that this server produced a preview for exactly this call. It does **not** prove human approval. Human approval comes from MCP elicitation, when the client supports it, or from the client's own tool-approval prompt, which `destructiveHint=true` encourages.
+
+## Audit events
+
+- Every LOW, MEDIUM or HIGH call emits one JSON event. Fields:
+  - time;
+  - tool and operation;
+  - risk;
+  - scope (cloud, region, project ID);
+  - target resource IDs;
+  - argument **names** (values only where allowlisted as non-sensitive);
+  - outcome (`previewed`, `denied`, `succeeded`, `failed` plus category);
+  - OpenStack request ID;
+  - duration.
+- Events go to the `openstack_mcp.audit` logger, which is enabled at INFO by default and independent of the application log level. Output goes to stderr, or to a file named by `OPENSTACK_MCP_AUDIT_FILE`.
+- READ calls are audited only when `OPENSTACK_MCP_AUDIT_READS=true`.
+
+## Multi-tenancy
+
+- One process serves one operator identity per cloud profile. Clients of the same HTTP server share that identity's authority, so run separate instances per tenant when tenants must not share authority.
+- Per-request end-user credentials (token exchange or OAuth delegation) are **not implemented**. The MCP authorization spec forbids passing a client's MCP token through to downstream services. Delegated identity would need Keystone federation and token exchange; this is listed as future work, not claimed.
+
+## Residual risks
+
+- A model given write access can still do harm within policy. Keep `max_risk` low and use least-privilege Keystone roles.
+- Sanitized OpenStack fault messages may reveal internal hostnames.
+- Without elicitation, confirmation depends on the client's approval UX.
+- openstacksdk thread-safety of a shared `Connection` is not documented upstream. It is mitigated by per-scope concurrency limits.

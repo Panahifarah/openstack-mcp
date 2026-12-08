@@ -1,0 +1,148 @@
+# openstack-mcp
+
+A Model Context Protocol (MCP) server for OpenStack, designed to be secure, aware of cloud, region and project
+scope, and honest about what it supports. It is built on the official MCP Python SDK and openstacksdk.
+
+> **Status: pre-alpha (Phase 2 of 8).** The foundation is in place: configuration, connections, scope, policy,
+> confirmation, audit, execution engine, MCP transports, and five context tools. **No OpenStack service tools exist
+> yet.** Everything is tested against a fake catalog; nothing has been verified against a live cloud. See
+> [implementation status](docs/implementation-status.md) for evidence per feature.
+
+## Why another OpenStack MCP server
+
+The five existing projects were analysed at the source level; see the
+[competitive analysis](docs/research/competitive-analysis.md). None of them combines:
+- broad service coverage;
+- typed structured output;
+- calls that never block the event loop;
+- explicit multi-cloud, region and project scope;
+- read-only defaults with risk tiers;
+- a confirmation workflow for destructive operations;
+- audit events.
+
+This project is designed to do all of these.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Client[MCP client] -->|stdio / Streamable HTTP| MCP[MCP layer: low-level mcp Server]
+    MCP --> Exec[Executor: validate → scope → policy → confirm → worker thread → normalize → audit → size cap]
+    Exec --> Adapters[Service adapters]
+    Adapters --> Conn[Connection manager: one Connection per cloud, region, project]
+    Conn --> SDK[openstacksdk / keystoneauth] --> OS[(OpenStack APIs)]
+```
+
+Details: [ARCHITECTURE.md](ARCHITECTURE.md), [design decisions](docs/architecture/design-decisions.md),
+[security model](docs/security/security-model.md), [roadmap](docs/architecture/roadmap.md).
+
+## Feature matrix
+
+| Feature | State |
+|---|---|
+| stdio and Streamable HTTP transports; MCP protocol `2024-11-05` … `2025-11-25` (handshake) and `2026-07-28` (stateless) | Unit tested |
+| `clouds.yaml`, `OS_*` variables, any keystoneauth plugin (password, application credential, token) | Unit tested (loader); live unverified |
+| Multiple clouds, region and project allowlists, explicit scope in every result | Unit tested |
+| Read-only default, risk tiers, write tools hidden unless allowed | Unit tested |
+| Preview + single-use confirmation token for high-risk operations; dry-run | Unit tested (synthetic tools) |
+| Audit events, log redaction, TLS enforced by default | Unit tested |
+| Context tools: `list_clouds`, `get_execution_scope`, `get_openstack_catalog`, `get_service_capabilities`, `get_api_versions` | Unit tested (fake catalog) |
+| Keystone, Nova, Neutron, Glance, Cinder, Placement tools | Planned (Phase 3) |
+| Other services (Swift, Octavia, Designate, Heat, Barbican, Manila, Ironic, …) | Planned (Phase 4) |
+| MCP resources and prompts, elicitation-based confirmation, OAuth for HTTP | Planned |
+
+The supported OpenStack services, their API versions and SDK support are listed in the
+[capability matrix](docs/research/openstack-capability-matrix.md).
+
+## Installation
+
+The package is not yet published. To run from source:
+
+```sh
+git clone <this repository> openstack-mcp && cd openstack-mcp
+uv sync
+OS_CLOUD=mycloud uv run openstack-mcp --check-config
+```
+
+Requires Python 3.12 or newer. Development uses 3.13.
+
+## Configuration and authentication
+
+Credentials stay in `clouds.yaml` or the `OS_*` variables, and are never stored in this server's configuration:
+
+```yaml
+# ~/.config/openstack/clouds.yaml  (application credential, recommended)
+clouds:
+  mycloud:
+    auth_type: v3applicationcredential
+    auth:
+      auth_url: https://keystone.example.com/v3
+      application_credential_id: "<id>"
+      application_credential_secret: "<secret>"
+    region_name: RegionOne
+    cacert: /etc/ssl/certs/my-ca.pem   # custom CA
+```
+
+Read-only is the default. To allow writes, set **both** `OPENSTACK_MCP_READ_ONLY=false` and
+`OPENSTACK_MCP_MAX_RISK=low|medium|high`. All settings and the multi-cloud YAML format are in
+[docs/configuration.md](docs/configuration.md).
+
+## Client integration
+
+None of these clients has been tested live with this server yet.
+
+**Claude Code** (stdio):
+
+```sh
+claude mcp add openstack --env OS_CLOUD=mycloud -- uv --directory /path/to/openstack-mcp run openstack-mcp
+```
+
+**Claude Desktop** (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "openstack": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/openstack-mcp", "run", "openstack-mcp"],
+      "env": { "OS_CLOUD": "mycloud" }
+    }
+  }
+}
+```
+
+**Streamable HTTP:**
+
+```sh
+OS_CLOUD=mycloud OPENSTACK_MCP_TRANSPORT=streamable-http uv run openstack-mcp   # http://127.0.0.1:8000/mcp
+```
+
+To bind to a non-loopback address you must set `OPENSTACK_MCP_HTTP_BEARER_TOKEN_FILE`. Put TLS in front of the
+server, for example with a reverse proxy.
+
+Docker images are planned for Phase 8.
+
+## Security model
+
+- OpenStack RBAC is the real boundary. Use least-privilege credentials.
+- Defence in depth on top of it:
+  - read-only by default;
+  - tools above the allowed risk are not even listed;
+  - each call's scope is checked against allowlists;
+  - high-risk operations require a preview and a single-use token;
+  - writes are audited;
+  - secrets are never logged or returned.
+- A confirmation token proves only that the server previewed the call. It does not prove that a human approved it. See
+  [docs/security/security-model.md](docs/security/security-model.md) and [SECURITY.md](SECURITY.md).
+
+## Development and testing
+
+```sh
+uv run pytest && uv run ruff check && uv run mypy src
+```
+
+See [docs/development/testing.md](docs/development/testing.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
