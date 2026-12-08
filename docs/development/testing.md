@@ -11,7 +11,7 @@ uv run ruff check && uv run ruff format --check && uv run mypy src
 
 | Directory | What | Needs a cloud |
 |---|---|---|
-| `tests/unit/` | Settings, scope, pagination, errors, executor, context tools against a fake Keystone and catalog | No |
+| `tests/unit/` | Settings, scope, pagination, errors, executor, context tools; Nova and Keystone tools against mocked API responses; tool catalog invariants at every policy level | No |
 | `tests/security/` | Confirmation tokens, log redaction, TLS policy of the real `clouds.yaml` loader, CLI output hygiene | No |
 | `tests/mcp/` | The server as MCP clients see it: in-process for both protocol eras, plus stdio and Streamable HTTP subprocesses | No |
 | `tests/integration/` | Against a real OpenStack (Phase 3). Marked `integration`, and skipped unless `OS_CLOUD` names a **disposable** cloud | Yes |

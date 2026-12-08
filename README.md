@@ -3,10 +3,10 @@
 A Model Context Protocol (MCP) server for OpenStack, designed to be secure, aware of cloud, region and project
 scope, and honest about what it supports. It is built on the official MCP Python SDK and openstacksdk.
 
-> **Status: pre-alpha (Phase 2 of 8).** The foundation is in place: configuration, connections, scope, policy,
-> confirmation, audit, execution engine, MCP transports, and five context tools. **No OpenStack service tools exist
-> yet.** Everything is tested against a fake catalog; nothing has been verified against a live cloud. See
-> [implementation status](docs/implementation-status.md) for evidence per feature.
+> **Status: pre-alpha (Phase 3 of 8, in progress).** The foundation is in place, along with the Keystone and Nova
+> adapters, generic tools and the first dedicated tools. Everything is tested against mocked API responses only.
+> **Nothing has been verified against a live cloud.** See [implementation status](docs/implementation-status.md)
+> for evidence per feature.
 
 ## Why another OpenStack MCP server
 
@@ -47,7 +47,9 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md), [design decisions](docs/architectur
 | Preview + single-use confirmation token for high-risk operations; dry-run | Unit tested (synthetic tools) |
 | Audit events, log redaction, TLS enforced by default | Unit tested |
 | Context tools: `list_clouds`, `get_execution_scope`, `get_openstack_catalog`, `get_service_capabilities`, `get_api_versions` | Unit tested (fake catalog) |
-| Keystone, Nova, Neutron, Glance, Cinder, Placement tools | Planned (Phase 3) |
+| Generic tools: `list_resource_types`, `list_resources`, `get_resource`, `list_operations`, `execute_service_operation` | Unit Tested (mocked APIs) |
+| [Keystone](docs/services/identity.md) and [Nova](docs/services/compute.md): 23 resource types, 50 operations, dedicated tools such as `list_servers`, `delete_server`, `server_action`, `grant_project_role` | Unit Tested (mocked APIs); live unverified |
+| Neutron, Glance, Cinder, Placement tools | Planned (Phase 3) |
 | Other services (Swift, Octavia, Designate, Heat, Barbican, Manila, Ironic, …) | Planned (Phase 4) |
 | MCP resources and prompts, elicitation-based confirmation, OAuth for HTTP | Planned |
 

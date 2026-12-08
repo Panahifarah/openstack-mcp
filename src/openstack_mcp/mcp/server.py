@@ -49,8 +49,29 @@ def _drop(schema: dict[str, Any], prop: str) -> None:
         schema["required"] = [r for r in schema["required"] if r != prop]
 
 
+def compact(schema: Any) -> Any:
+    """Drop the ``title`` annotations pydantic adds to every schema node.
+
+    They repeat the property names and make up a large part of each tool definition. A
+    *property* called ``title`` is kept: only string-valued annotation keys are removed.
+    """
+    if isinstance(schema, list):
+        return [compact(v) for v in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out: dict[str, Any] = {}
+    for key, value in schema.items():
+        if key == "title" and isinstance(value, str):
+            continue
+        if key in ("properties", "$defs") and isinstance(value, dict):
+            out[key] = {name: compact(sub) for name, sub in value.items()}
+        else:
+            out[key] = compact(value)
+    return out
+
+
 def input_schema(spec: ToolSpec, settings: Settings) -> dict[str, Any]:
-    schema = copy.deepcopy(spec.input_model.model_json_schema())
+    schema: dict[str, Any] = compact(copy.deepcopy(spec.input_model.model_json_schema()))
     schema.setdefault("additionalProperties", False)
     if not spec.uses_cloud:
         return schema
@@ -81,7 +102,7 @@ def to_mcp_tool(spec: ToolSpec, settings: Settings) -> types.Tool:
         title=spec.title,
         description=spec.full_description(),
         input_schema=input_schema(spec, settings),
-        output_schema=spec.result_model.model_json_schema(),
+        output_schema=compact(spec.result_model.model_json_schema()),
         annotations=types.ToolAnnotations(
             title=spec.title,
             read_only_hint=read_only,

@@ -114,8 +114,10 @@ class Executor:
         raw = dict(arguments or {})
         scope: ExecutionScope | None = None
         ctx: ExecutionContext | None = None
+        risk = spec.risk
         try:
             args = self._validate(spec, raw)
+            risk = spec.call_risk(args)
             if spec.uses_cloud:
                 scope = resolve_scope(
                     self.settings,
@@ -123,28 +125,26 @@ class Executor:
                     getattr(args, "region", None),
                     getattr(args, "project", None),
                 )
-                self.policy.authorize(spec.risk, scope.cloud)
-            elif spec.risk > Risk.READ:
+                self.policy.authorize(risk, scope.cloud)
+            elif risk > Risk.READ:
                 raise ToolError(ErrorCategory.INTERNAL, "write tools must use a cloud scope")
 
             canonical = args.model_dump(mode="json")
             dry_run = bool(getattr(args, "dry_run", False))
             token = getattr(args, "confirmation_token", None)
 
-            if spec.risk == Risk.HIGH and token is not None and not dry_run:
+            if risk == Risk.HIGH and token is not None and not dry_run:
                 self.confirmations.verify(token, spec.name, canonical, _require(scope))
 
-            needs_preview = spec.risk > Risk.READ and (
-                dry_run or (spec.risk == Risk.HIGH and token is None)
-            )
+            needs_preview = risk > Risk.READ and (dry_run or (risk == Risk.HIGH and token is None))
 
-            ctx, result = await self._run(spec, args, scope, preview=needs_preview)
+            ctx, result = await self._run(spec, args, scope, risk=risk, preview=needs_preview)
 
             if needs_preview:
                 if not isinstance(result, Preview):
                     raise ToolError(ErrorCategory.INTERNAL, "preview did not return a Preview")
                 confirmation = None
-                if spec.risk == Risk.HIGH and not dry_run:
+                if risk == Risk.HIGH and not dry_run:
                     confirmation = Confirmation(
                         token=self.confirmations.issue(spec.name, canonical, _require(scope)),
                         expires_in_seconds=self.confirmations.ttl_seconds,
@@ -163,7 +163,7 @@ class Executor:
                 )
                 outcome_label = "previewed"
             else:
-                status: Status = ctx.status or ("ok" if spec.risk == Risk.READ else "completed")
+                status: Status = ctx.status or ("ok" if risk == Risk.READ else "completed")
                 envelope = spec.result_model(
                     status=status, scope=ctx.scope_view(), data=result, warnings=ctx.warnings
                 )
@@ -175,7 +175,7 @@ class Executor:
                 if payload.get(key) is None:
                     payload.pop(key, None)
             text = self._serialize(payload)
-            self._audit(spec, raw, scope, ctx, outcome_label, started)
+            self._audit(spec, risk, raw, scope, ctx, outcome_label, started)
             return CallOutcome(payload=payload, is_error=False, text=text)
         except BaseException as exc:  # normalize everything except cancellation
             if isinstance(exc, anyio.get_cancelled_exc_class()):
@@ -184,7 +184,14 @@ class Executor:
             if error.category == ErrorCategory.INTERNAL and not isinstance(exc, ToolError):
                 log.exception("unexpected error in tool %s", spec.name)
             self._audit(
-                spec, raw, scope, ctx, "denied" if _is_denial(error) else "failed", started, error
+                spec,
+                risk,
+                raw,
+                scope,
+                ctx,
+                "denied" if _is_denial(error) else "failed",
+                started,
+                error,
             )
             payload = {"error": error.to_dict()}
             if scope is not None:
@@ -217,6 +224,7 @@ class Executor:
         args: BaseModel,
         scope: ExecutionScope | None,
         *,
+        risk: Risk,
         preview: bool,
     ) -> tuple[ExecutionContext, BaseModel]:
         def work() -> tuple[ExecutionContext, BaseModel]:
@@ -228,7 +236,7 @@ class Executor:
                 project_id = scoped.verify(scope)
                 ctx = ExecutionContext(self.settings, scope, scoped.conn, project_id)
                 if preview:
-                    fn = spec.preview or _generic_preview(spec)
+                    fn = spec.preview or _generic_preview(spec, risk)
                     return ctx, fn(ctx, args)
                 return ctx, spec.handler(ctx, args)
 
@@ -240,7 +248,7 @@ class Executor:
                 )
         except TimeoutError:
             message = f"The call did not finish within {timeout:.0f} seconds."
-            if spec.risk > Risk.READ and not preview:
+            if risk > Risk.READ and not preview:
                 message += (
                     " The request may still complete in OpenStack; check the resource state "
                     "before retrying."
@@ -262,6 +270,7 @@ class Executor:
     def _audit(
         self,
         spec: ToolSpec,
+        risk: Risk,
         raw: dict[str, Any],
         scope: ExecutionScope | None,
         ctx: ExecutionContext | None,
@@ -271,7 +280,7 @@ class Executor:
     ) -> None:
         self.audit.record(
             tool=spec.name,
-            risk=spec.risk,
+            risk=risk,
             scope=scope,
             outcome=outcome,
             argument_names=list(raw),
@@ -297,11 +306,11 @@ def _require(scope: ExecutionScope | None) -> ExecutionScope:
     return scope
 
 
-def _generic_preview(spec: ToolSpec) -> PreviewFn:
+def _generic_preview(spec: ToolSpec, risk: Risk) -> PreviewFn:
     def preview(ctx: ExecutionContext, args: BaseModel) -> Preview:
         return Preview(
             action=spec.name,
-            risk=spec.risk.label,
+            risk=risk.label,
             consequences=[spec.description.strip().splitlines()[0]],
             notes=["Generic preview: arguments were validated; no OpenStack call was made."],
         )

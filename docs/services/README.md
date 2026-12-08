@@ -1,8 +1,20 @@
 # Services
 
-Per-service pages are added as each service adapter is implemented (Phase 3 onward). Each page lists the supported
-resources and operations, the API versions and microversions used, typical required roles, pagination behaviour,
-known limitations, and optional extensions.
+There is one page per implemented service adapter. Each page lists:
+- resources and operations, generated from the registry;
+- risk levels and typical roles;
+- pagination;
+- behaviour and known limitations.
 
-Until then, see the [capability matrix](../research/openstack-capability-matrix.md) for what OpenStack and
-openstacksdk offer and [implementation status](../implementation-status.md) for what this server implements.
+| Service | Page | Status |
+|---|---|---|
+| Identity (Keystone) | [identity.md](identity.md) | Unit Tested; live unverified |
+| Compute (Nova) | [compute.md](compute.md) | Unit Tested; live unverified |
+| Network, Image, Block Storage, Placement | — | Planned (rest of Phase 3) |
+| Other services | — | Planned (Phase 4) |
+
+At runtime, `get_service_capabilities` reports the same support levels. `list_resource_types` and `list_operations`
+list the exact resources and operations, with their JSON Schemas.
+
+See the [capability matrix](../research/openstack-capability-matrix.md) for what OpenStack and openstacksdk offer, and
+[adding a service](../development/adding-a-service.md) for how to add an adapter.

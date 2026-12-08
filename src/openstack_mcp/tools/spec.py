@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
+from openstack_mcp.core.errors import ErrorCategory, ToolError
 from openstack_mcp.core.scope import ScopeView
 from openstack_mcp.security.policy import Risk
 
@@ -110,6 +111,18 @@ class ToolSpec:
     typical_role: str = "reader"
     idempotent: bool = False
     preview: PreviewFn | None = None
+    # Per-call risk for tools that dispatch to several operations. ``risk`` is then the
+    # highest risk the tool can reach, and is what decides whether it is listed at all.
+    risk_for: Callable[[Any], Risk] | None = None
+
+    def call_risk(self, args: BaseModel) -> Risk:
+        if self.risk_for is None:
+            return self.risk
+        risk = self.risk_for(args)
+        if risk > self.risk:
+            # Never silently lower a risk: a dispatcher reaching past its ceiling is a bug.
+            raise ToolError(ErrorCategory.POLICY_DENIED, "This operation is not allowed here.")
+        return risk
 
     def __post_init__(self) -> None:
         if self.input_model.model_config.get("extra") != "forbid":
@@ -128,15 +141,19 @@ class ToolSpec:
 
     def full_description(self) -> str:
         lines = [self.description.strip(), ""]
-        lines.append(f"Risk: {self.risk.label}.")
+        if self.risk_for is not None:
+            lines.append(f"Risk: per call, as listed above; at most {self.risk.label}.")
+        else:
+            lines.append(f"Risk: {self.risk.label}.")
         if self.service_type:
             lines.append(f"Service: {self.service_type}; typical role: {self.typical_role}.")
         if self.risk == Risk.HIGH:
             lines.append(
-                "Two steps: the first call returns a preview and a confirmation token; repeat "
+                ("High-risk calls take two steps: " if self.risk_for else "Two steps: ")
+                + "the first call returns a preview and a confirmation token; repeat "
                 "the identical call with confirmation_token to execute. Show the preview to the "
                 "user and get their explicit approval before confirming."
             )
-        elif self.risk > Risk.READ:
+        if self.risk > Risk.READ and (self.risk != Risk.HIGH or self.risk_for is not None):
             lines.append("Set dry_run=true to preview without changing anything.")
         return "\n".join(lines)
