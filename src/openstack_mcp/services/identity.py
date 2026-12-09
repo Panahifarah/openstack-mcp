@@ -165,8 +165,8 @@ REGISTRY.resource(
         "project",
         "Projects visible to the credential.",
         Project,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.projects(**q),
-        get_fn=lambda ctx, i, p: ctx.conn.identity.get_project(i),
+        list_fn=lambda ctx, q, p: ctx.keystone.projects(**q),
+        get_fn=lambda ctx, i, p: ctx.keystone.get_project(i),
         filters=ProjectFilters,
     )
 )
@@ -176,8 +176,8 @@ REGISTRY.resource(
         "user",
         "Users (no passwords or secrets).",
         User,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.users(**q),
-        get_fn=lambda ctx, i, p: ctx.conn.identity.get_user(i),
+        list_fn=lambda ctx, q, p: ctx.keystone.users(**q),
+        get_fn=lambda ctx, i, p: ctx.keystone.get_user(i),
         filters=UserFilters,
         typical_role="admin",
     )
@@ -188,8 +188,8 @@ REGISTRY.resource(
         "group",
         "User groups.",
         Group,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.groups(**q),
-        get_fn=lambda ctx, i, p: ctx.conn.identity.get_group(i),
+        list_fn=lambda ctx, q, p: ctx.keystone.groups(**q),
+        get_fn=lambda ctx, i, p: ctx.keystone.get_group(i),
         filters=NameDomainFilters,
         typical_role="admin",
     )
@@ -200,7 +200,7 @@ REGISTRY.resource(
         "group_member",
         "Users in a group.",
         User,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.group_users(p or ""),
+        list_fn=lambda ctx, q, p: ctx.keystone.group_users(p or ""),
         parent="group_id",
         typical_role="admin",
     )
@@ -211,8 +211,8 @@ REGISTRY.resource(
         "role",
         "Roles.",
         Role,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.roles(**q),
-        get_fn=lambda ctx, i, p: ctx.conn.identity.get_role(i),
+        list_fn=lambda ctx, q, p: ctx.keystone.roles(**q),
+        get_fn=lambda ctx, i, p: ctx.keystone.get_role(i),
         filters=NameDomainFilters,
     )
 )
@@ -222,7 +222,7 @@ REGISTRY.resource(
         "role_assignment",
         "Role assignments (who has which role where).",
         RoleAssignment,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.role_assignments(**q),
+        list_fn=lambda ctx, q, p: ctx.keystone.role_assignments(**q),
         filters=RoleAssignmentFilters,
         typical_role="admin",
     )
@@ -233,8 +233,8 @@ REGISTRY.resource(
         "domain",
         "Identity domains.",
         Domain,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.domains(**q),
-        get_fn=lambda ctx, i, p: ctx.conn.identity.get_domain(i),
+        list_fn=lambda ctx, q, p: ctx.keystone.domains(**q),
+        get_fn=lambda ctx, i, p: ctx.keystone.get_domain(i),
         typical_role="admin",
     )
 )
@@ -244,8 +244,8 @@ REGISTRY.resource(
         "region",
         "Regions.",
         Region,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.regions(**q),
-        get_fn=lambda ctx, i, p: ctx.conn.identity.get_region(i),
+        list_fn=lambda ctx, q, p: ctx.keystone.regions(**q),
+        get_fn=lambda ctx, i, p: ctx.keystone.get_region(i),
     )
 )
 REGISTRY.resource(
@@ -254,8 +254,8 @@ REGISTRY.resource(
         "service",
         "Catalog services (admin).",
         Service,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.services(**q),
-        get_fn=lambda ctx, i, p: ctx.conn.identity.get_service(i),
+        list_fn=lambda ctx, q, p: ctx.keystone.services(**q),
+        get_fn=lambda ctx, i, p: ctx.keystone.get_service(i),
         filters=ServiceFilters,
         typical_role="admin",
     )
@@ -266,8 +266,8 @@ REGISTRY.resource(
         "endpoint",
         "Catalog endpoints (admin).",
         Endpoint,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.endpoints(**q),
-        get_fn=lambda ctx, i, p: ctx.conn.identity.get_endpoint(i),
+        list_fn=lambda ctx, q, p: ctx.keystone.endpoints(**q),
+        get_fn=lambda ctx, i, p: ctx.keystone.get_endpoint(i),
         filters=EndpointFilters,
         typical_role="admin",
     )
@@ -275,7 +275,9 @@ REGISTRY.resource(
 
 
 def _current_user(ctx: ExecutionContext) -> str:
-    user_id: str = ctx.conn.current_user_id
+    user_id = ctx.conn.current_user_id
+    if user_id is None:
+        raise ToolError(ErrorCategory.UNAUTHENTICATED, "The credential has no user ID.")
     return user_id
 
 
@@ -285,10 +287,8 @@ REGISTRY.resource(
         "application_credential",
         "Application credentials of the current user (never their secrets).",
         ApplicationCredential,
-        list_fn=lambda ctx, q, p: ctx.conn.identity.application_credentials(_current_user(ctx)),
-        get_fn=lambda ctx, i, p: ctx.conn.identity.get_application_credential(
-            _current_user(ctx), i
-        ),
+        list_fn=lambda ctx, q, p: ctx.keystone.application_credentials(_current_user(ctx)),
+        get_fn=lambda ctx, i, p: ctx.keystone.get_application_credential(_current_user(ctx), i),
     )
 )
 
@@ -310,7 +310,7 @@ class ProjectRef(Args):
 
 def _project_target(ctx: ExecutionContext, p: Any) -> Target:
     _check_project_allowed(ctx, p.project_id)
-    project = ctx.conn.identity.get_project(p.project_id)
+    project = ctx.keystone.get_project(p.project_id)
     return Target(type="project", id=project.id, name=project.name)
 
 
@@ -318,10 +318,10 @@ def _project_dependencies(ctx: ExecutionContext, p: Any) -> list[str]:
     deps = []
     if ctx.project_id and p.project_id == ctx.project_id:
         deps.append("this is the project the server itself is scoped to")
-    children = list(ctx.conn.identity.projects(parent_id=p.project_id))
+    children = list(ctx.keystone.projects(parent_id=p.project_id))
     if children:
         deps.append(f"{len(children)} child project(s)")
-    assignments = list(ctx.conn.identity.role_assignments(scope_project_id=p.project_id))
+    assignments = list(ctx.keystone.role_assignments(scope_project_id=p.project_id))
     if assignments:
         deps.append(f"{len(assignments)} role assignment(s) on the project")
     deps.append(
@@ -354,7 +354,7 @@ def _create_project(ctx: ExecutionContext, p: CreateProjectArgs) -> ActionResult
     attrs = p.model_dump(exclude_none=True)
     if not attrs.get("tags"):
         attrs.pop("tags", None)
-    project = ctx.conn.identity.create_project(**attrs)
+    project = ctx.keystone.create_project(**attrs)
     ctx.targets.append(project.id)
     return _result("identity.project.create", "identity.project", project)
 
@@ -369,13 +369,13 @@ def _update_project(ctx: ExecutionContext, p: UpdateProjectArgs) -> ActionResult
     attrs = p.model_dump(exclude_none=True, exclude={"project_id"})
     if not attrs:
         raise ToolError(ErrorCategory.INVALID_ARGUMENT, "Nothing to update.")
-    project = ctx.conn.identity.update_project(p.project_id, **attrs)
+    project = ctx.keystone.update_project(p.project_id, **attrs)
     return _result("identity.project.update", "identity.project", project)
 
 
 def _set_project_enabled(enabled: bool) -> Any:
     def run(ctx: ExecutionContext, p: ProjectRef) -> ActionResult:
-        project = ctx.conn.identity.update_project(p.project_id, is_enabled=enabled)
+        project = ctx.keystone.update_project(p.project_id, is_enabled=enabled)
         op = "enable" if enabled else "disable"
         return _result(f"identity.project.{op}", "identity.project", project)
 
@@ -383,7 +383,7 @@ def _set_project_enabled(enabled: bool) -> Any:
 
 
 def _delete_project(ctx: ExecutionContext, p: ProjectRef) -> ActionResult:
-    ctx.conn.identity.delete_project(p.project_id, ignore_missing=False)
+    ctx.keystone.delete_project(p.project_id, ignore_missing=False)
     return _result("identity.project.delete", "identity.project", None, id=p.project_id)
 
 
@@ -470,7 +470,7 @@ class UserRef(Args):
 
 
 def _user_target(ctx: ExecutionContext, p: Any) -> Target:
-    user = ctx.conn.identity.get_user(p.user_id)
+    user = ctx.keystone.get_user(p.user_id)
     return Target(type="user", id=user.id, name=user.name)
 
 
@@ -478,7 +478,7 @@ def _user_dependencies(ctx: ExecutionContext, p: Any) -> list[str]:
     deps = []
     if p.user_id == ctx.conn.current_user_id:
         deps.append("this is the user the server itself authenticates as")
-    assignments = list(ctx.conn.identity.role_assignments(user_id=p.user_id))
+    assignments = list(ctx.keystone.role_assignments(user_id=p.user_id))
     deps.append(f"{len(assignments)} direct role assignment(s)")
     return deps
 
@@ -495,7 +495,7 @@ class CreateUserArgs(Args):
 def _create_user(ctx: ExecutionContext, p: CreateUserArgs) -> ActionResult:
     attrs = p.model_dump(exclude_none=True, exclude={"enabled"})
     attrs["is_enabled"] = p.enabled
-    user = ctx.conn.identity.create_user(**attrs)
+    user = ctx.keystone.create_user(**attrs)
     ctx.targets.append(user.id)
     return _result(
         "identity.user.create",
@@ -515,7 +515,7 @@ def _update_user(ctx: ExecutionContext, p: UpdateUserArgs) -> ActionResult:
     attrs = p.model_dump(exclude_none=True, exclude={"user_id"})
     if not attrs:
         raise ToolError(ErrorCategory.INVALID_ARGUMENT, "Nothing to update.")
-    user = ctx.conn.identity.update_user(p.user_id, **attrs)
+    user = ctx.keystone.update_user(p.user_id, **attrs)
     return _result("identity.user.update", "identity.user", user)
 
 
@@ -525,7 +525,7 @@ def _set_user_enabled(enabled: bool) -> Any:
             raise ToolError(
                 ErrorCategory.CONFLICT, "Refusing to disable the user this server runs as."
             )
-        user = ctx.conn.identity.update_user(p.user_id, is_enabled=enabled)
+        user = ctx.keystone.update_user(p.user_id, is_enabled=enabled)
         return _result(f"identity.user.{'enable' if enabled else 'disable'}", "identity.user", user)
 
     return run
@@ -534,7 +534,7 @@ def _set_user_enabled(enabled: bool) -> Any:
 def _delete_user(ctx: ExecutionContext, p: UserRef) -> ActionResult:
     if p.user_id == ctx.conn.current_user_id:
         raise ToolError(ErrorCategory.CONFLICT, "Refusing to delete the user this server runs as.")
-    ctx.conn.identity.delete_user(p.user_id, ignore_missing=False)
+    ctx.keystone.delete_user(p.user_id, ignore_missing=False)
     return _result("identity.user.delete", "identity.user", None, id=p.user_id)
 
 
@@ -621,7 +621,7 @@ class GroupRef(Args):
 
 
 def _group_target(ctx: ExecutionContext, p: Any) -> Target:
-    group = ctx.conn.identity.get_group(p.group_id)
+    group = ctx.keystone.get_group(p.group_id)
     return Target(type="group", id=group.id, name=group.name)
 
 
@@ -632,13 +632,13 @@ class CreateGroupArgs(Args):
 
 
 def _create_group(ctx: ExecutionContext, p: CreateGroupArgs) -> ActionResult:
-    group = ctx.conn.identity.create_group(**p.model_dump(exclude_none=True))
+    group = ctx.keystone.create_group(**p.model_dump(exclude_none=True))
     ctx.targets.append(group.id)
     return _result("identity.group.create", "identity.group", group)
 
 
 def _delete_group(ctx: ExecutionContext, p: GroupRef) -> ActionResult:
-    ctx.conn.identity.delete_group(p.group_id, ignore_missing=False)
+    ctx.keystone.delete_group(p.group_id, ignore_missing=False)
     return _result("identity.group.delete", "identity.group", None, id=p.group_id)
 
 
@@ -647,22 +647,22 @@ class GroupMemberArgs(GroupRef, UserRef):
 
 
 def _add_member(ctx: ExecutionContext, p: GroupMemberArgs) -> ActionResult:
-    ctx.conn.identity.add_user_to_group(p.user_id, p.group_id)
+    ctx.keystone.add_user_to_group(p.user_id, p.group_id)
     return _result(
         "identity.group.add_user", "identity.group", None, id=p.group_id, user_id=p.user_id
     )
 
 
 def _remove_member(ctx: ExecutionContext, p: GroupMemberArgs) -> ActionResult:
-    ctx.conn.identity.remove_user_from_group(p.user_id, p.group_id)
+    ctx.keystone.remove_user_from_group(p.user_id, p.group_id)
     return _result(
         "identity.group.remove_user", "identity.group", None, id=p.group_id, user_id=p.user_id
     )
 
 
 def _member_target(ctx: ExecutionContext, p: GroupMemberArgs) -> Target:
-    group = ctx.conn.identity.get_group(p.group_id)
-    user = ctx.conn.identity.get_user(p.user_id)
+    group = ctx.keystone.get_group(p.group_id)
+    user = ctx.keystone.get_user(p.user_id)
     return Target(
         type="group_membership", id=f"{group.id}:{user.id}", name=f"{user.name} in {group.name}"
     )
@@ -746,8 +746,8 @@ class RoleGrantArgs(Args):
 def _grant_target(ctx: ExecutionContext, p: RoleGrantArgs) -> Target:
     kind, actor_id = p.actor()
     _check_project_allowed(ctx, p.project_id)
-    role = ctx.conn.identity.get_role(p.role_id)
-    project = ctx.conn.identity.get_project(p.project_id)
+    role = ctx.keystone.get_role(p.role_id)
+    project = ctx.keystone.get_project(p.project_id)
     return Target(
         type="role_assignment",
         id=f"{kind}:{actor_id}:{role.id}:{project.id}",
@@ -758,7 +758,7 @@ def _grant_target(ctx: ExecutionContext, p: RoleGrantArgs) -> Target:
 def _grant(assign: bool) -> Any:
     def run(ctx: ExecutionContext, p: RoleGrantArgs) -> ActionResult:
         kind, actor_id = p.actor()
-        identity = ctx.conn.identity
+        identity = ctx.keystone
         if kind == "user":
             fn = (
                 identity.assign_project_role_to_user
@@ -767,12 +767,12 @@ def _grant(assign: bool) -> Any:
             )
             fn(p.project_id, actor_id, p.role_id, inherited=p.inherited)
         else:
-            fn = (
+            group_fn = (
                 identity.assign_project_role_to_group
                 if assign
                 else identity.unassign_project_role_from_group
             )
-            fn(p.project_id, actor_id, p.role_id, inherited=p.inherited)
+            group_fn(p.project_id, actor_id, p.role_id, inherited=p.inherited)
         op = "grant" if assign else "revoke"
         return _result(
             f"identity.role.{op}",
@@ -825,14 +825,12 @@ class AppCredRef(Args):
 
 
 def _appcred_target(ctx: ExecutionContext, p: AppCredRef) -> Target:
-    cred = ctx.conn.identity.get_application_credential(
-        _current_user(ctx), p.application_credential_id
-    )
+    cred = ctx.keystone.get_application_credential(_current_user(ctx), p.application_credential_id)
     return Target(type="application_credential", id=cred.id, name=cred.name)
 
 
 def _delete_appcred(ctx: ExecutionContext, p: AppCredRef) -> ActionResult:
-    ctx.conn.identity.delete_application_credential(
+    ctx.keystone.delete_application_credential(
         _current_user(ctx), p.application_credential_id, ignore_missing=False
     )
     return _result(

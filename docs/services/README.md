@@ -10,7 +10,10 @@ There is one page per implemented service adapter. Each page lists:
 |---|---|---|
 | Identity (Keystone) | [identity.md](identity.md) | Unit Tested; live unverified |
 | Compute (Nova) | [compute.md](compute.md) | Unit Tested; live unverified |
-| Network, Image, Block Storage, Placement | — | Planned (rest of Phase 3) |
+| Network (Neutron) | [network.md](network.md) | Unit Tested; live unverified |
+| Image (Glance) | [image.md](image.md) | Unit Tested; live unverified |
+| Block Storage (Cinder) | [block_storage.md](block_storage.md) | Unit Tested; live unverified |
+| Placement | [placement.md](placement.md) | Unit Tested (read-only); live unverified |
 | Other services | — | Planned (Phase 4) |
 
 At runtime, `get_service_capabilities` reports the same support levels. `list_resource_types` and `list_operations`

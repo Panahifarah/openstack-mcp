@@ -1,0 +1,72 @@
+name: integration
+
+# Live tests against a throwaway DevStack on the runner. They change the cloud, so they never
+# run against anything but this disposable DevStack.
+on:
+  schedule:
+    - cron: "17 3 * * 1" # weekly, Monday 03:17 UTC
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  devstack:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'integration')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ["stable/2026.1", "stable/2026.2", "master"]
+    steps:
+      # TODO(release): pin actions/checkout and setup-uv to commit SHAs as well.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Deploy DevStack
+        # v0.20
+        uses: gophercloud/devstack-action@fc61cc16ba19c4224a70b0b4d7e3e4907fac51e7
+        with:
+          branch: ${{ matrix.branch }}
+
+      - name: Make DevStack's clouds.yaml readable to the tests
+        run: |
+          test -f /etc/openstack/clouds.yaml || { echo "DevStack wrote no /etc/openstack/clouds.yaml" >&2; exit 1; }
+          sudo install -m 0600 -o "$(id -u)" -g "$(id -g)" /etc/openstack/clouds.yaml "$RUNNER_TEMP/clouds.yaml"
+          echo "OS_CLIENT_CONFIG_FILE=$RUNNER_TEMP/clouds.yaml" >> "$GITHUB_ENV"
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --locked
+
+      - name: Integration tests
+        env:
+          OPENSTACK_MCP_IT_CLOUD: devstack
+          OPENSTACK_MCP_IT_ADMIN_CLOUD: devstack-admin
+          OPENSTACK_MCP_IT_DISPOSABLE: "yes"
+          OPENSTACK_MCP_IT_ALLOW_INSECURE: "true" # DevStack serves plain HTTP
+        run: >-
+          uv run pytest tests/integration -m integration -rA
+          --junitxml="$RUNNER_TEMP/integration-junit.xml"
+
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          cp "$RUNNER_TEMP/integration-junit.xml" "$RUNNER_TEMP/artifacts/" 2>/dev/null || true
+          sudo cp -r /tmp/devstack-logs "$RUNNER_TEMP/artifacts/" 2>/dev/null || true
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/artifacts"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/artifacts
+          retention-days: 14

@@ -3,8 +3,8 @@
 A Model Context Protocol (MCP) server for OpenStack, designed to be secure, aware of cloud, region and project
 scope, and honest about what it supports. It is built on the official MCP Python SDK and openstacksdk.
 
-> **Status: pre-alpha (Phase 3 of 8, in progress).** The foundation is in place, along with the Keystone and Nova
-> adapters, generic tools and the first dedicated tools. Everything is tested against mocked API responses only.
+> **Status: pre-alpha (Phase 3 of 8).** The foundation is in place, along with adapters for Keystone, Nova, Neutron,
+> Glance, Cinder and Placement, generic tools and dedicated tools. Everything is tested against mocked API responses only.
 > **Nothing has been verified against a live cloud.** See [implementation status](docs/implementation-status.md)
 > for evidence per feature.
 
@@ -49,7 +49,7 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md), [design decisions](docs/architectur
 | Context tools: `list_clouds`, `get_execution_scope`, `get_openstack_catalog`, `get_service_capabilities`, `get_api_versions` | Unit tested (fake catalog) |
 | Generic tools: `list_resource_types`, `list_resources`, `get_resource`, `list_operations`, `execute_service_operation` | Unit Tested (mocked APIs) |
 | [Keystone](docs/services/identity.md) and [Nova](docs/services/compute.md): 23 resource types, 50 operations, dedicated tools such as `list_servers`, `delete_server`, `server_action`, `grant_project_role` | Unit Tested (mocked APIs); live unverified |
-| Neutron, Glance, Cinder, Placement tools | Planned (Phase 3) |
+| [Neutron](docs/services/network.md), [Glance](docs/services/image.md), [Cinder](docs/services/block_storage.md), [Placement](docs/services/placement.md) (read-only): 19 resource types, 37 operations, dedicated tools such as `list_networks`, `create_security_group_rule`, `list_volumes`, `delete_volume`, plus `get_resource_quotas` | Unit Tested (mocked APIs); live unverified |
 | Other services (Swift, Octavia, Designate, Heat, Barbican, Manila, Ironic, …) | Planned (Phase 4) |
 | MCP resources and prompts, elicitation-based confirmation, OAuth for HTTP | Planned |
 

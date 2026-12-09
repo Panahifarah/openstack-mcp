@@ -239,3 +239,70 @@ class ActionResult(BaseModel):
         "accepted and the resource may still be changing."
     )
     detail: dict[str, Any] = Field(default_factory=dict)
+
+
+def owned_target(
+    kind: str,
+    getter: Callable[[ExecutionContext, str], Any],
+    id_field: str,
+    owner_attr: str | None = "project_id",
+) -> Callable[[ExecutionContext, Any], Target]:
+    """Target function for an operation on one resource: look it up and check ownership."""
+
+    def target(ctx: ExecutionContext, params: Any) -> Target:
+        obj = getter(ctx, getattr(params, id_field))
+        ensure_owned(ctx, obj, owner_attr, kind)
+        return Target(type=kind, id=str(obj.id), name=getattr(obj, "name", None) or None)
+
+    return target
+
+
+def done(
+    op: str, rtype: str, obj: Any = None, *, rid: str | None = None, **detail: Any
+) -> ActionResult:
+    """Result of a synchronous operation whose effect is immediate."""
+    return ActionResult(
+        operation=op,
+        resource_type=rtype,
+        resource_id=str(getattr(obj, "id", None) or rid) if (obj is not None or rid) else None,
+        resource_name=getattr(obj, "name", None) if obj is not None else None,
+        state=getattr(obj, "status", None) if obj is not None else None,
+        final=True,
+        detail=detail,
+    )
+
+
+def own_project(ctx: ExecutionContext, query: dict[str, Any]) -> dict[str, Any]:
+    """Pin a listing to the call's project.
+
+    Some services (Neutron) return every project's resources to an admin credential; the
+    explicit filter keeps listings inside the reported scope.
+    """
+    if ctx.project_id is not None:
+        query = {**query, "project_id": ctx.project_id}
+    return query
+
+
+def count_upto(items: Iterable[Any], cap: int = 50) -> str:
+    """Count at most ``cap`` items of a (paginated) iterable: "3", or "50+" when capped."""
+    n = 0
+    for _ in items:
+        n += 1
+        if n > cap:
+            return f"{cap}+"
+    return str(n)
+
+
+def poll_gone(fetch: Callable[[], Any], timeout: float, interval: float = 2.0) -> bool:
+    """Poll until ``fetch`` raises NotFound. Returns whether the resource disappeared."""
+    from openstack import exceptions
+
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fetch()
+        except exceptions.NotFoundException:
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(interval)

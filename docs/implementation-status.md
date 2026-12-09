@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-08. Source: commit `d4487c3` plus the uncommitted Phase 3 (part 1) working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `0e3764b` plus the uncommitted Phase 3 (part 2) and integration-job working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -11,10 +11,10 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Nova and Keystone via requests-mock, in-process and subprocess MCP clients) | **120/120 (100%)**, 0 skipped. Same result on Python 3.12 and 3.14 | `uv run pytest` |
-| Line + branch coverage | 82% | `uv run pytest --cov` |
-| Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (32 source files) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
-| Live OpenStack (DevStack or other) | **Not run** | — |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder and Placement responses via requests-mock; in-process and subprocess MCP clients) | **135/135 (100%)**, plus 7 integration tests skipped because no cloud was configured. 134/134 earlier on Python 3.12 and 3.14; not repeated for this tree | `uv run pytest` |
+| Line + branch coverage | 79% (Neutron adapter 61%, Cinder 64%: many operations have no own test yet) | `uv run pytest --cov` |
+| Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (37 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
+| Live OpenStack (DevStack or other) | **Not run.** The DevStack job and 7 live tests exist but have never executed | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
 
 ## Foundation (Phase 2)
 
@@ -65,6 +65,14 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 | `list_projects`, `get_project`, `list_role_assignments` | read | Implemented; **no own tests** (generic path tested) |
 | `list_users` | read | Unit Tested (password field never returned) |
 | `grant_project_role`, `revoke_project_role` | high | `grant_project_role` Unit Tested (allowlist, preview, token, request URL); revoke shares the code |
+| `list_ports`, `list_networks`, `list_images`, `get_image` | read | Unit Tested (project pinning, visibility, foreign private images, no storage locations) |
+| `list_subnets`, `list_routers`, `list_floating_ips`, `list_security_groups`, `get_network`, `get_volume`, `list_volumes`, `list_volume_snapshots`, `list_volume_types`, `list_resource_providers` | read | Implemented; share the tested list/get code path but have **no own tests** |
+| `get_resource_quotas` | read | Unit Tested (compute, network, block storage; one service failing is reported in its section) |
+| `create_security_group_rule` | high | Unit Tested: open-ingress warning, preview, token, request body |
+| `associate_floating_ip` | high | Unit Tested: foreign port refused before any change |
+| `delete_volume` | high | Unit Tested: preview with attachments and snapshots, token, request sent |
+| `create_volume`, `extend_volume` | medium | Argument checks Unit Tested; request bodies **not yet tested** |
+| `create_network`, `create_floating_ip`, `disassociate_floating_ip`, `delete_security_group_rule`, `delete_image`, `create_volume_snapshot`, `attach_volume`, `detach_volume` | per tool | Implemented; **no own tests yet** |
 
 ## OpenStack services
 
@@ -76,7 +84,10 @@ report `supported`, because both reads and operations are registered. Every othe
 |---|---|
 | Keystone | Unit Tested against mocked responses; **live unverified**. 11 resource types, 17 operations. See [identity](services/identity.md) |
 | Nova | Unit Tested against mocked responses; **live unverified**. 12 resource types, 33 operations. See [compute](services/compute.md) |
-| Neutron, Glance, Cinder, Placement | Planned (rest of Phase 3) |
+| Neutron | Unit Tested against mocked responses; **live unverified**. 9 resource types, 20 operations. Listings pinned to the project. See [network](services/network.md) |
+| Glance | Unit Tested against mocked responses; **live unverified**. 1 resource type, 7 operations. Foreign private images filtered. See [image](services/image.md) |
+| Cinder | Unit Tested against mocked responses; **live unverified**. 4 resource types, 10 operations. See [block storage](services/block_storage.md) |
+| Placement | Unit Tested (usage listing only) against mocked responses; **live unverified**. 5 resource types, read-only. See [placement](services/placement.md) |
 | Swift, Octavia, Designate, Heat, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Cyborg, Mistral, Zaqar | Planned (Phase 4, SDK proxies) |
 | Aodh, Watcher, CloudKitty, Zun, Tacker, Blazar, Freezer, Adjutant | Planned (Phase 4, declared REST operations) |
 | Senlin, Monasca and other retired projects | Not planned (retired upstream; see the [capability matrix](research/openstack-capability-matrix.md)) |

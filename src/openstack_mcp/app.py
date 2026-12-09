@@ -27,12 +27,14 @@ def all_tool_specs(settings: Settings, max_risk: Risk) -> list[ToolSpec]:
     from openstack_mcp.tools.context import CONTEXT_TOOLS
     from openstack_mcp.tools.generic import build_generic_tools
     from openstack_mcp.tools.identity import identity_tools
+    from openstack_mcp.tools.services import service_tools
 
     return [
         *CONTEXT_TOOLS,
         *build_generic_tools(settings, max_risk),
         *identity_tools(max_risk),
         *compute_tools(max_risk),
+        *service_tools(settings, max_risk),
     ]
 
 

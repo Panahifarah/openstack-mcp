@@ -26,10 +26,47 @@ and error classes all run. Service responses are registered per test with `fake_
 Mocked tests prove only that our code handles a response *shape*. They do not prove compatibility with a real cloud.
 `docs/implementation-status.md` keeps the two kinds of evidence separate.
 
-## Integration tests (planned)
+## Integration tests
 
-- **Local:** DevStack in a throwaway VM, never on a workstation. DevStack changes the host substantially.
-- **CI:** [`gophercloud/devstack-action`](https://github.com/gophercloud/devstack-action) on `ubuntu-24.04`, with
-  `enabled_services` chosen per service family. It runs on a schedule and on a label, against `stable/2026.1`,
-  `stable/2026.2` and `master`.
-- Standard runs never need production credentials.
+`tests/integration/` runs the server's tools against a real cloud through the same executor an MCP client reaches:
+previews, confirmation tokens, ownership checks and bounded waits included. The tests create and delete resources,
+so they run only when both of these are set:
+
+| Variable | Meaning |
+|---|---|
+| `OPENSTACK_MCP_IT_CLOUD` | The `clouds.yaml` entry to use. DevStack: `devstack` |
+| `OPENSTACK_MCP_IT_DISPOSABLE=yes` | A statement that this cloud may be changed. Never set it for a shared or production cloud |
+| `OPENSTACK_MCP_IT_ADMIN_CLOUD` (optional) | An admin entry, for the check that admin listings stay in the call's project. DevStack: `devstack-admin` |
+| `OPENSTACK_MCP_IT_ALLOW_INSECURE=true` (optional) | DevStack serves plain HTTP; the server refuses it otherwise |
+
+Without them every integration test is skipped, so `uv run pytest` never touches a cloud.
+
+What they cover:
+
+- every argument-free read tool, and `list_resources` for every top-level resource type. `forbidden`, `not_found`
+  and `unsupported` count as correct answers for a member credential; any other error fails;
+- network, subnet, router and interface lifecycle, including the remove-interface preview;
+- security group rule create and delete through the two-step confirmation;
+- volume create, extend and delete with `wait=true`, asserting `final` is true;
+- server create, stop, start, console output and delete, when an active CirrOS image exists;
+- that a confirmation token works once only;
+- with an admin credential, that port, security group and router listings contain only the call's project.
+
+Each run names its resources `osmcp-it-<random>-...`. A session-end sweep deletes anything with that prefix through
+openstacksdk directly, so a failed test does not leave resources behind, and prints what it removed.
+
+### Running them
+
+- **CI:** `.github/workflows/integration.yml` deploys DevStack with
+  [`gophercloud/devstack-action`](https://github.com/gophercloud/devstack-action) (pinned to the v0.20 commit) on
+  `ubuntu-24.04`, against `stable/2026.1`, `stable/2026.2` and `master`. It runs weekly, on manual dispatch, and on
+  pull requests labelled `integration`. DevStack logs and the JUnit report are uploaded as artifacts.
+- **Locally:** run DevStack in a throwaway VM, never on a workstation, since it changes the host substantially. Then
+  from a machine that can reach it:
+
+  ```sh
+  OPENSTACK_MCP_IT_CLOUD=devstack OPENSTACK_MCP_IT_DISPOSABLE=yes OPENSTACK_MCP_IT_ALLOW_INSECURE=true \
+    uv run pytest tests/integration -m integration -rA
+  ```
+
+Standard runs never need production credentials.

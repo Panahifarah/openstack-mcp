@@ -941,7 +941,7 @@ class SecurityGroupArgs(ServerRef):
 
 
 def _add_sg(ctx: ExecutionContext, p: SecurityGroupArgs) -> ActionResult:
-    ctx.conn.compute.add_security_group_to_server(p.server_id, {"name": p.security_group})
+    ctx.conn.compute.add_security_group_to_server(p.server_id, p.security_group)
     return ActionResult(
         operation="compute.server.add_security_group",
         resource_type="compute.server",
@@ -952,7 +952,7 @@ def _add_sg(ctx: ExecutionContext, p: SecurityGroupArgs) -> ActionResult:
 
 
 def _remove_sg(ctx: ExecutionContext, p: SecurityGroupArgs) -> ActionResult:
-    ctx.conn.compute.remove_security_group_from_server(p.server_id, {"name": p.security_group})
+    ctx.conn.compute.remove_security_group_from_server(p.server_id, p.security_group)
     return ActionResult(
         operation="compute.server.remove_security_group",
         resource_type="compute.server",

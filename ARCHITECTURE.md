@@ -156,9 +156,9 @@ The surface is designed so that clients see tens of tools, not thousands.
 | High-level (common work) | `list_servers`, `get_server`, `create_server`, `delete_server`, `server_action`, `resize_server`, `list_networks`, `create_network`, `list_volumes`, `attach_volume`, `list_images`, `list_flavors`, `get_project`, `get_resource_quotas`, `get_project_usage`, `get_network_topology`, `get_server_diagnostics` | Ergonomic, fully typed tools for the most frequent tasks |
 
 The table is the target. Implemented so far: all context and generic tools except `get_resource_relationships`,
-and the Keystone and Nova dedicated tools listed in [docs/services](docs/services/README.md). Quotas and usage are
-per service for now (`get_compute_quotas`, `get_compute_usage`); the cross-service `get_resource_quotas` and
-`get_project_usage` come with the other services. Dedicated tools and generic tools share one resource or
+and the dedicated tools for Keystone, Nova, Neutron, Glance, Cinder and Placement listed in
+[docs/services](docs/services/README.md). `get_resource_quotas` covers compute, network and block storage. Usage is
+compute-only (`get_compute_usage`); `get_project_usage` and `get_network_topology` are not implemented yet. Dedicated tools and generic tools share one resource or
 operation descriptor, so they behave identically.
 
 Operators choose toolsets (`OPENSTACK_MCP_TOOLSETS`). With default settings in read-only mode, the server lists about

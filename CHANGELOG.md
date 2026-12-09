@@ -25,6 +25,23 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
     `list_users`, `list_role_assignments`;
   - write: `create_server`, `create_server_snapshot`, `delete_server`, `resize_server`, `rebuild_server`,
     `server_action`, `grant_project_role`, `revoke_project_role`.
+- Network (Neutron) adapter: 9 resource types and 20 operations. Listings are pinned to the call's project, and
+  changes to exposure (security group rules, floating IPs, router gateways) are high risk.
+- Image (Glance) adapter: 1 resource type and 7 operations. Other projects' private images and storage locations
+  are never returned. URL import is gated by `allow_url_import`.
+- Block Storage (Cinder) adapter: 4 resource types and 10 operations.
+- Placement adapter: 5 read-only resource types.
+- Dedicated tools for these services, `attach_volume` and `detach_volume`, and cross-service
+  `get_resource_quotas`.
+
+- Integration tests against a disposable cloud (`tests/integration/`, opt-in through `OPENSTACK_MCP_IT_CLOUD` and
+  `OPENSTACK_MCP_IT_DISPOSABLE=yes`) and a DevStack workflow, weekly and on the `integration` label.
 
 ### Changed
 - Tool definitions omit the per-property `title` annotations of the JSON Schemas, to keep tool listings smaller.
+- `ExecutionContext.conn` is typed as openstacksdk's `Connection`, so mypy checks every SDK call. Identity and
+  Image calls go through `ctx.keystone` and `ctx.glance`, which require API v3 and v2.
+
+### Fixed
+- `network.router.add_interface` and `remove_interface` passed `subnet_id=` to openstacksdk, which takes `subnet=`;
+  every call failed with a `TypeError`. Found by the new type checking.

@@ -17,9 +17,9 @@ Nova.** See [implementation status](../implementation-status.md).
 | `get_server_diagnostics` | read | Nova diagnostics (usually admin) |
 | `get_compute_quotas` | read | Quota set with usage, for the scoped project only |
 | `get_compute_usage` | read | `os-simple-tenant-usage`, for the scoped project, default last 30 days |
-| `create_server` | medium | `compute.server.create` |
+| `create_server`, `attach_volume` | medium | `compute.server.create`, `compute.server.attach_volume` |
 | `create_server_snapshot` | medium | `compute.server.create_image` |
-| `delete_server`, `resize_server`, `rebuild_server` | high | `compute.server.delete`, `.resize`, `.rebuild` |
+| `delete_server`, `resize_server`, `rebuild_server`, `detach_volume` | high | `compute.server.delete`, `.resize`, `.rebuild`, `.detach_volume` |
 | `server_action` | per action | start, stop, reboot, pause, unpause, suspend, resume, lock, unlock, shelve, shelve_offload, unshelve, unrescue, confirm_resize, revert_resize. Only actions within the policy's maximum risk appear in its `action` enum |
 
 ## Resources
@@ -106,5 +106,5 @@ Run with `execute_service_operation` (`operation` = the key below, `params` = th
   and openstacksdk negotiate.
 - `add_security_group` / `remove_security_group` pass the given name or ID to Nova's server action unchanged.
 - `create_server_snapshot` and `attach_volume` return as soon as Nova accepts them; they do not wait.
-- No floating IP, port or network operations here: those belong to the Network adapter (planned).
+- Floating IPs, ports and networks are in the [Network adapter](network.md).
 - No evacuate, force-delete, restore, reset-state, host or aggregate changes yet.

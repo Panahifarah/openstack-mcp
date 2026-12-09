@@ -11,10 +11,13 @@ import logging
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 import anyio
 import anyio.to_thread
+from openstack.connection import Connection
+from openstack.identity.v3._proxy import Proxy as IdentityV3
+from openstack.image.v2._proxy import Proxy as ImageV2
 from pydantic import BaseModel, ValidationError
 
 from openstack_mcp.config.settings import Settings
@@ -48,10 +51,26 @@ class ExecutionContext:
         self.targets: list[str] = []
 
     @property
-    def conn(self) -> Any:
+    def conn(self) -> Connection:
         if self._conn is None:
             raise ToolError(ErrorCategory.INTERNAL, "This tool has no OpenStack connection.")
-        return self._conn
+        return cast(Connection, self._conn)
+
+    @property
+    def keystone(self) -> IdentityV3:
+        """The Identity v3 proxy (v2 is gone from every supported release)."""
+        proxy = self.conn.identity
+        if not isinstance(proxy, IdentityV3):
+            raise ToolError(ErrorCategory.UNSUPPORTED, "This server needs Identity API v3.")
+        return proxy
+
+    @property
+    def glance(self) -> ImageV2:
+        """The Image v2 proxy (v1 is gone from every supported release)."""
+        proxy = self.conn.image
+        if not isinstance(proxy, ImageV2):
+            raise ToolError(ErrorCategory.UNSUPPORTED, "This server needs Image API v2.")
+        return proxy
 
     @property
     def project_id(self) -> str | None:
