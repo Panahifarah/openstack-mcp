@@ -49,7 +49,15 @@ one with its JSON Schema.
   it creates by type. Deleting a stack lists its resources by type.
 - **Waiting.** `stack.create` and `stack.delete` accept `wait` and poll until `*_COMPLETE` or `*_FAILED` (reported as
   `conflict` with Heat's reason). Suspend, resume and check return the current status.
-- Heat lists only the token's project.
+- **Project scope.** Heat does not scope admin credentials: an admin can read and change other projects' stacks by
+  ID, and an admin's stack list includes every project. The server keeps calls in their project itself:
+  - a stack fetched by ID must have the call's project in its built-in `OS::project_id` parameter, which Heat
+    derives from the stored stack owner (the parameter is read for this check only, never returned); this covers
+    `get_stack`, its resources and events, and every stack operation, and is checked again at execution;
+  - list rows carry Heat's `project` key for admin callers; rows of other projects are dropped. Member lists are
+    already scoped by Heat and carry no such key.
+  Source: Heat master, `engine/service.py` `_get_stack`, `db/api.py` `_query_stack_get_all`,
+  `api/openstack/v1/views/stacks_view.py`, `engine/hot/parameters.py`; not checked against a live Heat.
 
 ## Known limitations
 

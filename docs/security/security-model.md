@@ -80,6 +80,10 @@
 
 - A model given write access can still do harm within policy. Keep `max_risk` low and use least-privilege Keystone roles.
 - Sanitized OpenStack fault messages may reveal internal hostnames.
+- Ownership checks compare a resource's owner field with the call's project and pass when the resource has no
+  owner field. With an admin credential, a service that returns other projects' resources by ID is kept in scope
+  only if its adapter finds owner data; Heat needed a service-specific source (`OS::project_id`, list `project`).
+  Prefer member credentials; an admin credential widens what a missed check can reach.
 - Rate limits are per process: several server processes against one cloud each allow the full rate.
 - Without elicitation, confirmation depends on the client's approval UX. With it, it depends on the client showing
   the question to a human rather than answering it automatically.

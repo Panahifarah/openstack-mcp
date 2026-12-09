@@ -8,6 +8,8 @@ template: ``template_url`` and URL resource types would make Heat fetch arbitrar
 from __future__ import annotations
 
 from collections import Counter
+from functools import cache
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
@@ -23,6 +25,7 @@ from openstack_mcp.services.base import (
     ResourceDescriptor,
     SdkModel,
     Uuid,
+    ensure_owned,
     poll,
     wait_seconds,
 )
@@ -93,14 +96,51 @@ def _stack(ctx: ExecutionContext, ident: str) -> Any:
     return SdkStack.existing(id=ident).fetch(_heat(ctx), resolve_outputs=False)
 
 
+# Heat does not scope admins: GET /stacks/{id} returns other projects' stacks to an admin, and the
+# stack list (without global_tenant) is not filtered by project for an admin either (heat
+# engine/service.py _get_stack, db/api.py _query_stack_get_all). Neither response has a plain
+# owner field for the SDK, so ownership comes from:
+# - show: the built-in parameter OS::project_id, which Heat derives from the stored stack tenant
+#   (engine/stack.py Stack.__init__ and identifier(); hot/parameters.py), not from the caller;
+# - list: the "project" key Heat adds to rows for admin callers only (views/stacks_view.py,
+#   include_project=cnxt.is_admin). Non-admin lists are already scoped and carry no such key.
+OWNER_PARAMETER = "OS::project_id"
+
+
+def _owned_stack(ctx: ExecutionContext, ident: str) -> Any:
+    stack = _stack(ctx, ident)
+    owner = (stack.parameters or {}).get(OWNER_PARAMETER)
+    ensure_owned(ctx, SimpleNamespace(project_id=owner), "project_id", "stack")
+    return stack
+
+
+@cache
+def _listed_stack_type() -> Any:
+    from openstack import resource
+    from openstack.orchestration.v1.stack import Stack as SdkStack
+
+    class ListedStack(SdkStack):
+        #: Owning project; present in list rows for admin callers only.
+        project = resource.Body("project")
+
+    return ListedStack
+
+
+def _list_stacks(ctx: ExecutionContext, query: dict[str, Any]) -> Any:
+    # Proxy.stacks() is _list(Stack, **query); the subclass only adds the "project" key.
+    for stack in _heat(ctx)._list(_listed_stack_type(), **query):
+        if ctx.project_id is None or stack.project in (None, ctx.project_id):
+            yield stack
+
+
 REGISTRY.resource(
     ResourceDescriptor(
         SERVICE,
         "stack",
         "Heat stacks of the project (no parameters, templates or outputs).",
         Stack,
-        list_fn=lambda ctx, q, p: _heat(ctx).stacks(**q),
-        get_fn=lambda ctx, i, p: _stack(ctx, i),
+        list_fn=lambda ctx, q, p: _list_stacks(ctx, q),
+        get_fn=lambda ctx, i, p: _owned_stack(ctx, i),
         filters=StackFilters,
         marker_supported=True,
     )
@@ -111,7 +151,7 @@ REGISTRY.resource(
         "stack_resource",
         "Resources of one stack, with their physical IDs and status.",
         StackResource,
-        list_fn=lambda ctx, q, p: _heat(ctx).resources(_stack(ctx, p or ""), **q),
+        list_fn=lambda ctx, q, p: _heat(ctx).resources(_owned_stack(ctx, p or ""), **q),
         parent="stack_id",
     )
 )
@@ -121,7 +161,7 @@ REGISTRY.resource(
         "stack_event",
         "Events of one stack: what happened to which resource, and why it failed.",
         StackEvent,
-        list_fn=lambda ctx, q, p: _heat(ctx).stack_events(_stack(ctx, p or ""), **q),
+        list_fn=lambda ctx, q, p: _heat(ctx).stack_events(_owned_stack(ctx, p or ""), **q),
         filters=EventFilters,
         parent="stack_id",
     )
@@ -138,7 +178,7 @@ class StackRef(Args):
 def _stack_target(ctx: ExecutionContext, p: Any) -> Target:
     from openstack_mcp.tools.spec import Target
 
-    stack = _stack(ctx, p.stack_id)
+    stack = _owned_stack(ctx, p.stack_id)
     return Target(type="orchestration.stack", id=stack.id, name=stack.name)
 
 

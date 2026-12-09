@@ -259,6 +259,8 @@ class Executor:
         except BaseException as exc:  # normalize everything except cancellation
             if isinstance(exc, anyio.get_cancelled_exc_class() | InputRequired):
                 raise
+            if ctx is None:
+                ctx = getattr(exc, "_osmcp_context", None)
             error = normalize_exception(exc)
             if error.category == ErrorCategory.INTERNAL and not isinstance(exc, ToolError):
                 log.exception("unexpected error in tool %s", spec.name)
@@ -355,10 +357,15 @@ class Executor:
             with scoped.semaphore:
                 project_id = scoped.verify(scope)
                 ctx = ExecutionContext(self.settings, scope, scoped.conn, project_id)
-                if preview:
-                    fn = spec.preview or _generic_preview(spec, risk)
-                    return ctx, fn(ctx, args)
-                return ctx, spec.handler(ctx, args)
+                try:
+                    if preview:
+                        fn = spec.preview or _generic_preview(spec, risk)
+                        return ctx, fn(ctx, args)
+                    return ctx, spec.handler(ctx, args)
+                except Exception as exc:
+                    # The error result and the audit event report the authenticated scope too.
+                    exc._osmcp_context = ctx  # type: ignore[attr-defined]
+                    raise
 
         timeout = self.settings.limits.call_timeout_seconds
         try:

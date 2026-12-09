@@ -58,6 +58,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- **Security fix (Heat):** with an admin credential, stack tools could read and change other projects' stacks:
+  Heat does not scope admins by ID, and an admin's stack list covers every project. Stacks are now checked against
+  their `OS::project_id` (show, resources, events, every operation, again at execution), and other projects' rows
+  are dropped from lists. Member credentials were never affected (Heat scopes them).
+- Error results raised by a tool's handler now report the authenticated project; an earlier entry claimed this for
+  all errors, but it held only for errors outside the handler.
 - Tests for Neutron ownership checks: ports on foreign networks, gateway changes re-checked at execution, foreign
   floating IPs and ports. No behaviour change.
 - Claude Desktop bundle definition (`mcpb/manifest.json`, `scripts/release/build_mcpb.sh`): MCPB 0.4 `uv` server
