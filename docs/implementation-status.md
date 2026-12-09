@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `5a8ef9f` plus the uncommitted Mistral scope working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `c902136` plus the uncommitted Octavia and Cinder test working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -12,8 +12,8 @@ DevStack. **Verified** needs a dated live record. The only live record so far is
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **516/516 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
-| Line + branch coverage | 83% (lowest service modules: Octavia 69%, Cinder 72%, Neutron 76%, Heat 83%: some operations have no own test yet; `__main__` shows 32% because its transports are tested in subprocesses, which coverage does not measure) | `uv run pytest --cov` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **537/537 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Line + branch coverage | 85% (lowest service modules: Glance 70%, Keystone 74%, Manila 74%, Neutron 76%, Ironic 77%; Octavia 82%, Cinder 86%: some operations have no own test yet; `__main__` shows 32% because its transports are tested in subprocesses, which coverage does not measure) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack | **Partial, 2026-12-09:** 12/13 passed, 1 skipped (no Cinder in the cloud) on a kolla-ansible 2026.2 all-in-one, executor and real MCP transports; the CI DevStack matrix has never run. See [live checks](#live-checks) | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
 
@@ -154,7 +154,7 @@ run from the workstation with `tests/integration`.
 | `create_network`, `create_floating_ip`, `disassociate_floating_ip`, `delete_security_group_rule`, `delete_image`, `create_volume_snapshot`, `attach_volume`, `detach_volume` | per tool | Implemented; **no own tests yet** |
 | `list_load_balancers`, `list_dns_recordsets`, `get_stack`, `list_objects` | read | Unit Tested (project pinning, foreign zone refused, no stack parameters or outputs, metadata only) |
 | `get_load_balancer`, `list_dns_zones`, `list_stacks`, `list_stack_events`, `list_containers` | read | Implemented; share the tested list/get code path but have **no own tests** |
-| Octavia, Designate, Heat and Swift operations through `execute_service_operation` | per operation | Tested: `load_balancer.create` and `.delete`, `listener.create` (validation), `recordset.create` and `.update`, `stack.create` (preview), `container.delete`, `object.delete` (validation). Others **no own tests yet** |
+| Octavia, Designate, Heat and Swift operations through `execute_service_operation` | per operation | Tested: `load_balancer.create` and `.delete` (with `wait` until gone; floating IPs unknown when Neutron is unreadable), `listener.create` (validation; `wait` to ACTIVE, ERROR as `conflict`, accepted without `wait`), `pool.create` (foreign listener refused), `member.delete` (foreign pool or member refused; `wait`), `health_monitor.delete` (`wait`), `recordset.create` and `.update`, `stack.create` (preview), `container.delete`, `object.delete` (validation). Others **no own tests yet** |
 | `list_baremetal_nodes`, `get_baremetal_node` | read | Unit Tested: field allowlist sent, no credentials returned |
 | `list_secrets`, `list_shares`, `list_share_export_locations`, `list_coe_clusters` | read | Implemented; share the tested list code path (secret metadata and access rules are tested through `get_resource` and `list_resources`) but have **no own tests** |
 | `list_workflow_executions`, `list_ha_notifications` | read | Unit Tested: no inputs, outputs or payloads returned |
@@ -184,9 +184,9 @@ reads and operations reports `supported`, Placement (reads only) `partial`, and 
 | Nova | Unit Tested against mocked responses; **live partial** (2026-12-09: server create, stop, start, console output, delete; usage, quotas, flavors, keypairs). 12 resource types, 33 operations. See [compute](services/compute.md) |
 | Neutron | Unit Tested against mocked responses (including ownership of the network for new ports, of the router for gateway changes re-checked at execution, and of floating IPs and ports for association and allocation); **live partial** (2026-12-09: network, subnet, router, interface, security group and rule lifecycles). 9 resource types, 20 operations. Listings pinned to the project. See [network](services/network.md) |
 | Glance | Unit Tested against mocked responses; **live partial** (2026-12-09: image listing only). 1 resource type, 7 operations. Foreign private images filtered. See [image](services/image.md) |
-| Cinder | Unit Tested against mocked responses; **live unverified**. 4 resource types, 10 operations. See [block storage](services/block_storage.md) |
+| Cinder | Unit Tested (volumes from foreign snapshots or volumes refused; restore over a foreign volume refused at preview and execution; `wait` for create, extend and delete, `error` as `conflict`; retype; backup delete preview) against mocked responses; **live unverified**. 4 resource types, 10 operations. See [block storage](services/block_storage.md) |
 | Placement | Unit Tested (usage listing only) against mocked responses; **live partial** (2026-12-09: listings `forbidden` for a member, as expected; nothing else checked). 5 resource types, read-only. See [placement](services/placement.md) |
-| Octavia | Unit Tested (list pinning, delete preview, ownership, VIP network check, CIDR validation) against mocked responses; **live unverified**. 5 resource types, 10 operations. See [load balancer](services/load_balancer.md) |
+| Octavia | Unit Tested (list pinning, delete preview, ownership of members, pools' parents and listeners, VIP network check, CIDR validation, waiting for the load balancer) against mocked responses; **live unverified**. 5 resource types, 10 operations. See [load balancer](services/load_balancer.md) |
 | Designate | Unit Tested (zone boundary, update preview, foreign zone) against mocked responses; **live unverified**. 2 resource types, 5 operations. See [DNS](services/dns.md) |
 | Heat | Unit Tested (no parameters or outputs returned, template screening, create preview; ownership from `OS::project_id` for show, resources, events and every operation, re-checked at execution; other projects' rows dropped from admin lists; delete with `wait` until gone or `DELETE_FAILED`) against mocked responses; **live unverified**. 3 resource types, 5 operations. See [orchestration](services/orchestration.md) |
 | Swift | Unit Tested (name validation, metadata-only listing, delete preview, ACL shown) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [object storage](services/object_store.md) |

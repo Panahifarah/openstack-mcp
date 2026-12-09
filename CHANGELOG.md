@@ -75,6 +75,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   are dropped from lists. Member credentials were never affected (Heat scopes them).
 - Error results raised by a tool's handler now report the authenticated project; an earlier entry claimed this for
   all errors, but it held only for errors outside the handler.
+- Tests for Octavia and Cinder operations: waiting (to ACTIVE/available, `ERROR`/`error` as `conflict`, until
+  gone), ownership of members, pool parents, volume sources and restore targets (at preview and at execution),
+  previews. No behaviour change. Coverage: Octavia 69% -> 82%, Cinder 72% -> 86%, total 83% -> 85%.
 - Tests for Neutron ownership checks: ports on foreign networks, gateway changes re-checked at execution, foreign
   floating IPs and ports. No behaviour change.
 - Claude Desktop bundle definition (`mcpb/manifest.json`, `scripts/release/build_mcpb.sh`): MCPB 0.4 `uv` server
