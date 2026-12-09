@@ -58,6 +58,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- Container image (`Dockerfile`, `.dockerignore`): uv multi-stage build, digest-pinned Python 3.13 trixie bases,
+  non-root uid 10001, pip removed, read-only root filesystem supported. Not published.
+- Stdio mode exits promptly on SIGTERM (it was ignored as container PID 1, so `docker stop` waited 10 s and killed
+  it): connections are closed, logs and the audit trail flushed, exit 0.
+- A `clouds.yaml` that exists but cannot be read now produces a startup warning instead of only a later
+  "credentials missing" error.
 - Live client check: Claude Code 2.1.340, headless and read-only; all 54 read-only tools accepted, five called.
 - Live checks through real MCP transports (stdio, Streamable HTTP) with elicitation approve and decline:
   `tests/integration/test_live_mcp.py`; 12/13 pass, 1 skipped, against the kolla-ansible 2026.2 all-in-one.

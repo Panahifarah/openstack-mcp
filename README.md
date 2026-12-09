@@ -73,6 +73,20 @@ OS_CLOUD=mycloud uv run openstack-mcp --check-config
 
 Requires Python 3.12 or newer. Development uses 3.13.
 
+**Container image** (not yet published; build it locally). It runs as uid 10001 with no package installer, and works
+with a read-only root filesystem:
+
+```sh
+docker build -t openstack-mcp .
+docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --user "$(id -u):$(id -g)" -v ~/.config/openstack/clouds.yaml:/etc/openstack/clouds.yaml:ro \
+  -e OS_CLOUD=mycloud openstack-mcp
+```
+
+`--user` matters when `clouds.yaml` is private (mode 600): the container user must be able to read it. The server
+warns at startup when it cannot. For HTTP, see [configuration](docs/configuration.md); a non-loopback bind needs a
+bearer token file.
+
 ## Configuration and authentication
 
 Credentials stay in `clouds.yaml` or the `OS_*` variables, and are never stored in this server's configuration:

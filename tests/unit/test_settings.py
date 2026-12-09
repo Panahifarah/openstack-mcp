@@ -123,3 +123,23 @@ def test_http_stateless_switch() -> None:
     assert load_settings({"OPENSTACK_MCP_HTTP_STATELESS": "false"}).http.stateless is False
     with pytest.raises(ConfigError):
         load_settings({"OPENSTACK_MCP_HTTP_STATELESS": "maybe"})
+
+
+def test_unreadable_clouds_yaml_is_reported(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    import os
+
+    from openstack_mcp.__main__ import warn_unreadable_cloud_configs
+
+    cfg = tmp_path / "clouds.yaml"
+    cfg.write_text("clouds: {}\n")
+    assert warn_unreadable_cloud_configs({"OS_CLIENT_CONFIG_FILE": str(cfg)}) == []
+    cfg.chmod(0)
+    try:
+        if os.access(cfg, os.R_OK):  # root ignores modes
+            pytest.skip("running as root")
+        assert warn_unreadable_cloud_configs({"OS_CLIENT_CONFIG_FILE": str(cfg)}) == [str(cfg)]
+        assert "not readable" in caplog.text
+    finally:
+        cfg.chmod(0o600)

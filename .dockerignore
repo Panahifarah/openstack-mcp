@@ -1,0 +1,9 @@
+# Allowlist: the image needs only the project metadata, the lock file and the package source.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+src/**/__pycache__
+src/**/*.py[cod]

@@ -9,7 +9,10 @@ from __future__ import annotations
 import argparse
 import hmac
 import logging
+import os
+import signal
 import sys
+import threading
 from typing import Any
 
 import anyio
@@ -85,6 +88,50 @@ async def _run_http(app: Application) -> None:
     await uvicorn.Server(config).serve()
 
 
+def warn_unreadable_cloud_configs(env: Any) -> list[str]:
+    """Warn about clouds.yaml files that exist but cannot be read.
+
+    openstacksdk skips them silently, and calls then fail as "credentials missing". Typical cause:
+    a mode-600 file mounted into the container, whose user differs from the file's owner.
+    """
+    candidates = [env.get("OS_CLIENT_CONFIG_FILE"), "/etc/openstack/clouds.yaml", "clouds.yaml"]
+    home = env.get("HOME")
+    if home:
+        candidates.append(os.path.join(home, ".config", "openstack", "clouds.yaml"))
+    unreadable = [p for p in candidates if p and os.path.isfile(p) and not os.access(p, os.R_OK)]
+    for path in unreadable:
+        log.warning(
+            "%s exists but is not readable by uid %d; openstacksdk will ignore it. In a container,"
+            " run as the file's owner (--user) or make it readable to the container user.",
+            path,
+            os.getuid(),
+        )
+    return unreadable
+
+
+def _stdio_terminator(app: Application) -> Any:
+    """SIGTERM handler for stdio mode.
+
+    As PID 1 in a container SIGTERM is ignored unless handled, and clients also stop stdio servers
+    with it. A graceful unwind is not possible: the transport reads stdin in a worker thread that
+    nothing can interrupt, so asyncio's shutdown would wait for it forever. Close the OpenStack
+    connections, flush logs (the audit trail included) and exit at once. An in-flight call is cut
+    off, as with any termination. uvicorn handles signals itself in HTTP mode.
+    """
+
+    def terminate(signum: int, frame: Any) -> None:
+        log.info("SIGTERM received: closing connections and exiting")
+        # In a helper thread with a deadline: the handler runs on the main thread, which may hold
+        # the connection manager's (non-reentrant) lock at this moment.
+        closer = threading.Thread(target=app.close, daemon=True)
+        closer.start()
+        closer.join(timeout=3)
+        logging.shutdown()
+        os._exit(0)
+
+    return terminate
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="openstack-mcp", description=__doc__)
     parser.add_argument("--transport", choices=["stdio", "streamable-http"])
@@ -105,6 +152,7 @@ def main(argv: list[str] | None = None) -> int:
 
     configure_logging(settings.log_level)
     configure_audit(settings.audit_file)
+    warn_unreadable_cloud_configs(os.environ)
     app = build_application(settings)
     if ns.check_config:
         print(
@@ -116,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     log.info("starting %s transport with %d tools", settings.transport, len(app.catalog.specs))
     try:
         if settings.transport == "stdio":
+            signal.signal(signal.SIGTERM, _stdio_terminator(app))
             anyio.run(_run_stdio, app)
         else:
             anyio.run(_run_http, app)

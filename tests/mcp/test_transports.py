@@ -124,3 +124,24 @@ async def test_http_with_bearer(http_server: tuple[str, str]) -> None:
             assert "list_clouds" in [t.name for t in tools]
             result = await client.call_tool("list_clouds", {})
             assert result.is_error is False
+
+
+def test_stdio_exits_on_sigterm() -> None:
+    """A stdio server must stop on SIGTERM (container PID 1, clients that signal)."""
+    import signal
+
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "openstack_mcp"],
+        env=BASE_ENV,
+        stdin=subprocess.PIPE,  # kept open: only the signal may end it
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        time.sleep(2)
+        assert proc.poll() is None, proc.stderr.read() if proc.stderr else ""
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=10) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
