@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `ecfc375` plus the uncommitted Phase 8 (package and image) working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `e7cdaba` plus the uncommitted Phase 8 (image updates) working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -12,7 +12,7 @@ DevStack. **Verified** needs a dated live record. The only live record so far is
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **493/493 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **496/496 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
 | Line + branch coverage | 80% (lowest: Neutron 61%, Cinder 64%, Heat 64%, Octavia 68%: many operations have no own test yet) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack | **Partial, 2026-12-09:** 12/13 passed, 1 skipped (no Cinder in the cloud) on a kolla-ansible 2026.2 all-in-one, executor and real MCP transports; the CI DevStack matrix has never run. See [live checks](#live-checks) | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
@@ -164,10 +164,11 @@ run from the workstation with `tests/integration`.
 | Item | Status | Evidence |
 |---|---|---|
 | Python package (wheel, sdist) | Implemented; nothing published | `uv build`: wheel holds the package, `py.typed` and `server_instructions.md`; installed into a clean virtualenv, it served 54 tools over stdio. No project URLs or authors in the metadata yet (repository location undecided) |
-| Container image | Implemented; nothing published | `Dockerfile`: uv multi-stage build, bases pinned by digest, uid 10001, pip removed, 197 MB. Checked 2026-12-09: MCP over stdio with `--read-only --cap-drop ALL --security-opt no-new-privileges --network none`; against the kolla-ansible 2026.2 VM with `--network host`, `get_execution_scope`, `list_images` and `list_networks` succeeded as the file owner's uid; as uid 10001 a mode-600 `clouds.yaml` was unreadable (now warned at startup). `docker stop` exits 0 in 0.1 s (stdio) and 0.5 s (HTTP) |
-| Image vulnerabilities | Checked, not clean | Trivy 0.77.0, 2026-12-09, HIGH and CRITICAL: no CRITICAL; Python packages clean after removing pip (its vendored urllib3 and msgpack had 5 HIGH); Debian 13.8 base: 56 HIGH, 9 with fixes not yet in the pinned base (glibc `deb13u6`, OpenSSL 3.5.10, zstd), 47 without upstream fixes. No secrets |
+| Container image | Implemented; nothing published | `Dockerfile`: uv multi-stage build, bases pinned by digest and brought up to date with `apt-get upgrade` at build time (builds on different days may differ in OS package versions), uid 10001, pip removed, 226 MB. Checked 2026-12-09: MCP over stdio with `--read-only --cap-drop ALL --security-opt no-new-privileges --network none`; against the kolla-ansible 2026.2 VM with `--network host`, `get_execution_scope`, `list_images` and `list_networks` succeeded as the file owner's uid; as uid 10001 a mode-600 `clouds.yaml` was unreadable (now warned at startup). `docker stop` exits 0 in 0.1 s (stdio) and 0.5 s (HTTP) |
+| Image vulnerabilities | Checked; no fixable HIGH or CRITICAL | Trivy 0.77.0, 2026-12-09, HIGH and CRITICAL: no CRITICAL; Python packages clean after removing pip (its vendored urllib3 and msgpack had 5 HIGH); Debian 13.8: 56 HIGH in the pinned base, of which the 9 with fixes (glibc `deb13u6`, OpenSSL 3.5.10, zstd) are fixed by the build's `apt-get upgrade`; 47 remain, none with an upstream fix. No secrets |
+| Claude Desktop bundle | Implemented; **not packed or installed yet** | `mcpb/manifest.json` (MCPB 0.4, `uv` server type; options: `clouds.yaml` file, cloud name, read-only default on, maximum risk default `read`) and `scripts/release/build_mcpb.sh` (pinned `@anthropic-ai/mcpb@2.1.2`). Checked 2026-12-09: `tests/unit/test_mcpb_manifest.py` (version matches the package, every option used and defaulted, defaults load as read-only settings); the manifest's exact launch command, run from a staged copy of the bundle's files, built the environment from `uv.lock` and served 54 read-only tools. The pack step (`npx`) has not been run, and no Claude Desktop install was tried |
 | Multi-arch image, signing, SBOM | Planned | |
-| PyPI trusted publishing, MCP Registry `server.json`, Claude Desktop bundle | Planned | Need the repository location |
+| PyPI trusted publishing, MCP Registry `server.json`, bundle publishing | Planned | The repository stays local for now (decided 2026-12-09); distribution name `openstack-mcp` (free on PyPI on 2026-12-09) |
 
 ## OpenStack services
 

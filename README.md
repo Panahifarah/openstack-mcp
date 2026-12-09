@@ -133,6 +133,11 @@ claude mcp add openstack --env OS_CLOUD=mycloud -- uv --directory /path/to/opens
 }
 ```
 
+**Claude Desktop bundle** (`.mcpb`, not yet published): `scripts/release/build_mcpb.sh` packs `mcpb/manifest.json`
+with the tracked package source into `dist/openstack-mcp-<version>.mcpb` (needs uv and Node.js). Installing it asks
+for your `clouds.yaml`, the cloud name, read-only (on by default) and the maximum risk; no password is entered
+into Claude Desktop. The host installs the locked dependencies with uv.
+
 **Streamable HTTP:**
 
 ```sh

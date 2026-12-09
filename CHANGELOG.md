@@ -58,8 +58,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- Claude Desktop bundle definition (`mcpb/manifest.json`, `scripts/release/build_mcpb.sh`): MCPB 0.4 `uv` server
+  that takes the user's `clouds.yaml` and cloud name, read-only by default. Not packed or published yet.
 - Container image (`Dockerfile`, `.dockerignore`): uv multi-stage build, digest-pinned Python 3.13 trixie bases,
-  non-root uid 10001, pip removed, read-only root filesystem supported. Not published.
+  non-root uid 10001, pip removed, read-only root filesystem supported. Not published. The build runs
+  `apt-get upgrade` so Debian security fixes newer than the pinned base are included.
 - Stdio mode exits promptly on SIGTERM (it was ignored as container PID 1, so `docker stop` waited 10 s and killed
   it): connections are closed, logs and the audit trail flushed, exit 0.
 - A `clouds.yaml` that exists but cannot be read now produces a startup warning instead of only a later

@@ -33,9 +33,14 @@ FROM ${PYTHON_IMAGE}
 LABEL org.opencontainers.image.title="openstack-mcp" \
       org.opencontainers.image.description="Secure, scope-aware Model Context Protocol server for OpenStack" \
       org.opencontainers.image.licenses="Apache-2.0"
+# Debian security fixes published after the pinned base was built: the digest pins the starting point,
+# this brings it up to date, so two builds on different days may differ in OS package versions.
 # The server never runs pip; the base image's copy (with its vendored urllib3 and msgpack) only adds
 # scanner findings and a package installer for an intruder.
-RUN groupadd --system --gid 10001 mcp \
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd --system --gid 10001 mcp \
  && useradd --system --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent \
       --shell /usr/sbin/nologin mcp \
  && rm -rf /usr/local/lib/python3.13/site-packages/pip /usr/local/lib/python3.13/site-packages/pip-*.dist-info \

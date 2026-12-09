@@ -1,0 +1,59 @@
+{
+  "manifest_version": "0.4",
+  "name": "openstack-mcp",
+  "display_name": "OpenStack",
+  "version": "0.1.0-dev.0",
+  "description": "Secure, scope-aware MCP server for OpenStack. Read-only unless you allow writes.",
+  "long_description": "Reads and, when allowed, changes resources in OpenStack clouds through openstacksdk. Credentials come from your existing clouds.yaml; nothing is stored in this extension. Read-only by default; write tools appear only up to the risk level you allow, and high-risk calls need a preview and a single-use confirmation token, plus your approval when the client can ask for it.",
+  "author": {
+    "name": "openstack-mcp contributors"
+  },
+  "license": "Apache-2.0",
+  "keywords": ["openstack", "cloud", "infrastructure"],
+  "server": {
+    "type": "uv",
+    "entry_point": "src/openstack_mcp/__main__.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "--frozen", "--no-dev", "openstack-mcp"],
+      "env": {
+        "OS_CLIENT_CONFIG_FILE": "${user_config.clouds_yaml}",
+        "OS_CLOUD": "${user_config.cloud}",
+        "OPENSTACK_MCP_READ_ONLY": "${user_config.read_only}",
+        "OPENSTACK_MCP_MAX_RISK": "${user_config.max_risk}"
+      }
+    }
+  },
+  "user_config": {
+    "clouds_yaml": {
+      "type": "file",
+      "title": "clouds.yaml",
+      "description": "Your openstacksdk clouds.yaml (often ~/.config/openstack/clouds.yaml). Passwords may live in a separate secure.yaml next to it.",
+      "required": true
+    },
+    "cloud": {
+      "type": "string",
+      "title": "Cloud name",
+      "description": "The entry in clouds.yaml to use.",
+      "required": true
+    },
+    "read_only": {
+      "type": "boolean",
+      "title": "Read-only",
+      "description": "Only list and show resources. Turn off to allow changes up to the maximum risk below.",
+      "default": true
+    },
+    "max_risk": {
+      "type": "string",
+      "title": "Maximum risk",
+      "description": "Highest risk of the tools offered when read-only is off: read, low, medium or high. High-risk calls (deletions and the like) always need a preview and a confirmation token.",
+      "default": "read"
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "python": ">=3.12"
+    }
+  }
+}
