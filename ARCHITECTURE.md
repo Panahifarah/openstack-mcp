@@ -157,7 +157,8 @@ The surface is designed so that clients see tens of tools, not thousands.
 
 The table is the target. Implemented so far: all context and generic tools except `get_resource_relationships`,
 the dedicated tools for Keystone, Nova, Neutron, Glance, Cinder and Placement, and read tools for Octavia, Designate,
-Heat and Swift (their writes go through `execute_service_operation`), all listed in
+Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove,
+Masakari and Mistral (their writes go through `execute_service_operation`), all listed in
 [docs/services](docs/services/README.md). `get_resource_quotas` covers compute, network and block storage. Usage is
 compute-only (`get_compute_usage`); `get_project_usage` and `get_network_topology` are not implemented yet. Dedicated tools and generic tools share one resource or
 operation descriptor, so they behave identically.

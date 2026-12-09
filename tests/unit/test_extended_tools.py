@@ -41,6 +41,50 @@ def extended_versions(cloud: FakeCloud) -> None:
             },
         )
 
+    cloud.mocker.get(
+        "https://barbican.example.com/",
+        json={
+            "versions": {
+                "values": [
+                    {
+                        "id": "v1",
+                        "status": "stable",
+                        "min_version": "1.0",
+                        "max_version": "1.1",
+                        "links": [{"rel": "self", "href": "https://barbican.example.com/v1/"}],
+                    }
+                ]
+            }
+        },
+    )
+    ironic = {
+        "id": "v1",
+        "status": "CURRENT",
+        "version": "1.109",
+        "min_version": "1.1",
+        "links": [{"rel": "self", "href": "https://ironic.example.com/v1/"}],
+    }
+    cloud.mocker.get("https://ironic.example.com/", json={"versions": [ironic]})
+    cloud.mocker.get("https://ironic.example.com/v1/", json={"version": ironic})
+    manila = {
+        "id": "v2.0",
+        "status": "CURRENT",
+        "version": "2.84",
+        "min_version": "2.0",
+        "links": [{"rel": "self", "href": "https://manila.example.com/v2/"}],
+    }
+    cloud.mocker.get("https://manila.example.com/", json={"versions": [manila]})
+    cloud.mocker.get("https://manila.example.com/v2/", json={"versions": [manila]})
+    cloud.mocker.get("https://manila.example.com/v2", json={"versions": [manila]})
+    magnum = {
+        "id": "v1",
+        "status": "CURRENT",
+        "max_version": "1.11",
+        "min_version": "1.1",
+        "links": [{"rel": "self", "href": "https://magnum.example.com/v1/"}],
+    }
+    cloud.mocker.get("https://magnum.example.com/", json={"versions": [magnum]})
+
 
 def app(cloud: FakeCloud, max_risk: str = "read") -> Any:
     application = app_for(cloud, max_risk)
@@ -382,3 +426,414 @@ async def test_container_delete_preview_counts_objects(fake_cloud: FakeCloud) ->
         application, "get_resource", {"resource": "object-store.container", "id": "backups"}
     )
     assert got.payload["data"]["item"]["read_acl"] == ".r:*"
+
+
+# --------------------------------------------------------------------------- barbican
+
+BARBICAN = "https://barbican.example.com/v1"
+MANILA = SERVICES["shared-file-system"]
+IRONIC = "https://ironic.example.com/v1"
+MAGNUM = SERVICES["container-infrastructure-management"]
+SECRET = "5ec00000-0000-0000-0000-000000000001"
+SHARE = "5a000000-0000-0000-0000-000000000001"
+SHARE_B = "5a000000-0000-0000-0000-000000000002"
+RULE = "a1000000-0000-0000-0000-000000000001"
+NODE = "b1000000-0000-0000-0000-000000000001"
+CLUSTER = "c1000000-0000-0000-0000-000000000001"
+TEMPLATE = "c2000000-0000-0000-0000-000000000001"
+
+
+def secret_body() -> dict[str, Any]:
+    return {
+        "secret_ref": f"{BARBICAN}/secrets/{SECRET}",
+        "name": "db-key",
+        "status": "ACTIVE",
+        "secret_type": "symmetric",
+        "content_types": {"default": "application/octet-stream"},
+        "consumers": [{"service": "octavia", "resource_type": "listener", "resource_id": "x"}],
+    }
+
+
+async def test_secret_payload_is_never_requested(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(f"{BARBICAN}/secrets/{SECRET}", json=secret_body())
+    fake_cloud.mocker.get(f"{BARBICAN}/secrets/{SECRET}/payload", text="TOP-SECRET")
+    out = await call(application, "get_resource", {"resource": "key-manager.secret", "id": SECRET})
+    assert not out.is_error, out.payload
+    item = out.payload["data"]["item"]
+    assert item["id"] == SECRET
+    assert item["consumer_count"] == 1
+    assert "barbican.example.com" not in out.text
+    assert not history(fake_cloud, "GET", "/payload")
+
+
+async def test_secret_delete_warns_about_consumers(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{BARBICAN}/secrets/{SECRET}", json=secret_body())
+    fake_cloud.mocker.get(
+        f"{BARBICAN}/secrets/{SECRET}/consumers",
+        json={"consumers": [{"service": "octavia"}], "total": 1},
+    )
+    out = await call(
+        application,
+        "execute_service_operation",
+        {"operation": "key-manager.secret.delete", "params": {"secret_id": SECRET}},
+    )
+    assert out.payload["status"] == "preview", out.payload
+    assert any(d.startswith("WARNING") for d in out.payload["preview"]["dependencies"])
+    assert not history(fake_cloud, "GET", "/payload")
+
+
+# --------------------------------------------------------------------------- manila
+
+
+def share(sid: str = SHARE, project: str = PROJECT_A, **extra: Any) -> dict[str, Any]:
+    return {
+        "id": sid,
+        "name": "data",
+        "status": "available",
+        "size": 10,
+        "share_proto": "NFS",
+        "project_id": project,
+        **extra,
+    }
+
+
+async def test_access_rules_never_return_keys(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(f"{MANILA}/shares/{SHARE}", json={"share": share()})
+    fake_cloud.mocker.get(
+        f"{MANILA}/share-access-rules",
+        json={
+            "access_list": [
+                {
+                    "id": RULE,
+                    "access_type": "cephx",
+                    "access_to": "alice",
+                    "access_level": "rw",
+                    "access_key": "fake-cephx-key-marker",
+                    "state": "active",
+                }
+            ]
+        },
+    )
+    out = await call(
+        application,
+        "list_resources",
+        {"resource": "shared-file-system.access_rule", "parent_id": SHARE},
+    )
+    assert not out.is_error, out.payload
+    assert out.payload["data"]["items"][0]["access_to"] == "alice"
+    assert "fake-cephx-key-marker" not in out.text
+
+
+async def test_grant_to_everyone_is_flagged(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{MANILA}/shares/{SHARE}", json={"share": share()})
+    fake_cloud.mocker.get(f"{MANILA}/share-access-rules", json={"access_list": []})
+    out = await call(
+        application,
+        "execute_service_operation",
+        {
+            "operation": "shared-file-system.access_rule.create",
+            "params": {
+                "share_id": SHARE,
+                "access_type": "ip",
+                "access_to": "0.0.0.0/0",
+                "access_level": "rw",
+            },
+        },
+    )
+    assert out.payload["status"] == "preview", out.payload
+    deps = out.payload["preview"]["dependencies"]
+    assert deps[0].startswith("WARNING: 0.0.0.0/0")
+    assert any(d.startswith("read-write") for d in deps)
+    assert not history(fake_cloud, "POST", "/action")
+
+
+async def test_share_delete_counts_only_its_snapshots(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{MANILA}/shares/{SHARE}", json={"share": share()})
+    fake_cloud.mocker.get(f"{MANILA}/share-access-rules", json={"access_list": []})
+    fake_cloud.mocker.get(
+        f"{MANILA}/snapshots/detail",
+        json={
+            "snapshots": [
+                {"id": "s1", "share_id": SHARE, "status": "available"},
+                {"id": "s2", "share_id": SHARE_B, "status": "available"},
+                {"id": "s3", "share_id": SHARE_B, "status": "available"},
+            ]
+        },
+    )
+    out = await call(
+        application,
+        "execute_service_operation",
+        {"operation": "shared-file-system.share.delete", "params": {"share_id": SHARE}},
+    )
+    assert out.payload["status"] == "preview", out.payload
+    deps = out.payload["preview"]["dependencies"]
+    assert any(d.startswith("1 snapshot(s)") for d in deps), deps
+
+
+async def test_share_cannot_shrink(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "medium")
+    fake_cloud.mocker.get(f"{MANILA}/shares/{SHARE}", json={"share": share()})
+    out = await call(
+        application,
+        "execute_service_operation",
+        {
+            "operation": "shared-file-system.share.extend",
+            "params": {"share_id": SHARE, "new_size": 5},
+        },
+    )
+    assert out.payload["error"]["category"] == "invalid_argument"
+    assert not history(fake_cloud, "POST", "/action")
+
+
+# --------------------------------------------------------------------------- ironic
+
+
+def node(**extra: Any) -> dict[str, Any]:
+    return {
+        "uuid": NODE,
+        "name": "bm-1",
+        "power_state": "power on",
+        "provision_state": "active",
+        "maintenance": False,
+        "instance_uuid": "d0000000-0000-0000-0000-000000000009",
+        **extra,
+    }
+
+
+async def test_node_reads_request_only_safe_fields(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    leaky = node(driver_info={"ipmi_password": "hunter2"}, instance_info={"configdrive": "x"})
+    fake_cloud.mocker.get(f"{IRONIC}/nodes", json=paged("nodes", [leaky]))
+    fake_cloud.mocker.get(f"{IRONIC}/nodes/{NODE}", json=leaky)
+    listed = await call(application, "list_baremetal_nodes", {})
+    got = await call(application, "get_baremetal_node", {"node_id": NODE})
+    for out in (listed, got):
+        assert not out.is_error, out.payload
+        assert "hunter2" not in out.text
+        assert "configdrive" not in out.text
+    for request in history(fake_cloud, "GET", "/nodes"):
+        fields = request.qs["fields"][0].split(",")
+        assert "driver_info" not in fields
+        assert "instance_info" not in fields
+        assert "uuid" in fields
+
+
+async def test_power_off_preview_names_the_instance(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{IRONIC}/nodes/{NODE}", json=node())
+    out = await call(
+        application,
+        "execute_service_operation",
+        {
+            "operation": "baremetal.node.set_power_state",
+            "params": {"node_id": NODE, "target": "power off"},
+        },
+    )
+    assert out.payload["status"] == "preview", out.payload
+    assert out.payload["preview"]["dependencies"][0].startswith("WARNING: instance")
+    assert not history(fake_cloud, "PUT")
+
+
+# --------------------------------------------------------------------------- magnum
+
+
+async def test_cluster_template_hides_proxy_settings(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(
+        f"{MAGNUM}/clustertemplates/{TEMPLATE}",
+        json={
+            "uuid": TEMPLATE,
+            "name": "k8s",
+            "coe": "kubernetes",
+            "http_proxy": "http://user:pass@proxy:3128",
+            "https_proxy": "http://user:pass@proxy:3128",
+        },
+    )
+    out = await call(
+        application,
+        "get_resource",
+        {"resource": "container-infrastructure-management.cluster_template", "id": TEMPLATE},
+    )
+    assert not out.is_error, out.payload
+    assert out.payload["data"]["item"]["coe"] == "kubernetes"
+    assert "user:pass" not in out.text
+
+
+async def test_cluster_shrink_is_flagged(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(
+        f"{MAGNUM}/clusters/{CLUSTER}",
+        json={
+            "uuid": CLUSTER,
+            "name": "prod",
+            "status": "CREATE_COMPLETE",
+            "master_count": 3,
+            "node_count": 5,
+            "project_id": PROJECT_A,
+        },
+    )
+    out = await call(
+        application,
+        "execute_service_operation",
+        {
+            "operation": "container-infrastructure-management.cluster.resize",
+            "params": {"cluster_id": CLUSTER, "node_count": 2},
+        },
+    )
+    assert out.payload["status"] == "preview", out.payload
+    assert out.payload["preview"]["dependencies"][0].startswith("WARNING: removes 3 worker")
+
+
+async def test_secret_delete_on_barbican_without_consumer_api(fake_cloud: FakeCloud) -> None:
+    """Barbican before microversion 1.1 cannot list consumers: warn instead of failing."""
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(
+        "https://barbican.example.com/",
+        json={
+            "versions": {
+                "values": [
+                    {
+                        "id": "v1",
+                        "status": "stable",
+                        "links": [{"rel": "self", "href": f"{BARBICAN}/"}],
+                    }
+                ]
+            }
+        },
+    )
+    fake_cloud.mocker.get(f"{BARBICAN}/secrets/{SECRET}", json=secret_body())
+    out = await call(
+        application,
+        "execute_service_operation",
+        {"operation": "key-manager.secret.delete", "params": {"secret_id": SECRET}},
+    )
+    assert out.payload["status"] == "preview", out.payload
+    assert out.payload["preview"]["dependencies"][0].startswith("WARNING: this Barbican cannot")
+
+
+# ---------------------------------------------------------- trove, mistral, zaqar, masakari
+
+TROVE = SERVICES["database"]
+MISTRAL = SERVICES["workflow"]
+ZAQAR = SERVICES["message"]
+MASAKARI = SERVICES["instance-ha"]
+DB_INSTANCE = "d8000000-0000-0000-0000-000000000001"
+
+
+async def test_database_users_never_return_passwords(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(
+        f"{TROVE}/instances/{DB_INSTANCE}/users",
+        json=paged(
+            "users", [{"name": "app", "password": "pa55w0rd", "databases": [{"name": "db"}]}]
+        ),
+    )
+    out = await call(
+        application, "list_resources", {"resource": "database.user", "parent_id": DB_INSTANCE}
+    )
+    assert not out.is_error, out.payload
+    assert out.payload["data"]["items"] == [{"name": "app", "databases": ["db"]}]
+    assert "pa55w0rd" not in out.text
+
+
+async def test_database_delete_preview_counts_databases(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(
+        f"{TROVE}/instances/{DB_INSTANCE}",
+        json={"instance": {"id": DB_INSTANCE, "name": "pg", "status": "ACTIVE"}},
+    )
+    fake_cloud.mocker.get(
+        f"{TROVE}/instances/{DB_INSTANCE}/databases",
+        json=paged("databases", [{"name": "a"}, {"name": "b"}]),
+    )
+    out = await call(
+        application,
+        "execute_service_operation",
+        {"operation": "database.instance.delete", "params": {"instance_id": DB_INSTANCE}},
+    )
+    assert out.payload["status"] == "preview", out.payload
+    assert "2 database(s) are deleted with it" in out.payload["preview"]["dependencies"]
+
+
+async def test_workflow_executions_hide_inputs_and_outputs(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(
+        f"{MISTRAL}/executions",
+        json=paged(
+            "executions",
+            [
+                {
+                    "id": "e1",
+                    "workflow_name": "backup",
+                    "state": "ERROR",
+                    "state_info": "task failed",
+                    "input": '{"db_password": "hunter2"}',
+                    "output": '{"token": "abc123"}',
+                    "params": '{"env": {"secret": "s"}}',
+                }
+            ],
+        ),
+    )
+    out = await call(application, "list_workflow_executions", {})
+    assert not out.is_error, out.payload
+    item = out.payload["data"]["items"][0]
+    assert item["workflow_name"] == "backup"
+    for leaked in ("hunter2", "abc123", '"secret"'):
+        assert leaked not in out.text
+
+
+async def test_queue_subscriptions_show_only_the_scheme(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(
+        f"{ZAQAR}/queues/jobs/subscriptions",
+        json=paged(
+            "subscriptions",
+            [
+                {
+                    "id": "s1",
+                    "subscriber": "https://hooks.example.org/x?token=T0K3N",
+                    "options": {"auth": "Basic dXNlcjpwYXNz"},
+                    "ttl": 3600,
+                    "source": "jobs",
+                }
+            ],
+        ),
+    )
+    out = await call(
+        application, "list_resources", {"resource": "message.subscription", "parent_id": "jobs"}
+    )
+    assert not out.is_error, out.payload
+    assert out.payload["data"]["items"][0]["subscriber_scheme"] == "https"
+    assert "T0K3N" not in out.text
+    assert "dXNlcjpwYXNz" not in out.text
+
+
+async def test_ha_notifications_hide_payload(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(
+        f"{MASAKARI}/notifications",
+        json=paged(
+            "notifications",
+            [
+                {
+                    "id": 7,
+                    "notification_uuid": "n1",
+                    "type": "COMPUTE_HOST",
+                    "status": "finished",
+                    "hostname": "cmp-1",
+                    "payload": {"host_status": "NORMAL", "internal": "detail-xyz"},
+                }
+            ],
+        ),
+    )
+    out = await call(application, "list_ha_notifications", {})
+    assert not out.is_error, out.payload
+    item = out.payload["data"]["items"][0]
+    assert item["status"] == "finished"
+    assert item["id"] == "n1"  # the UUID the API uses, not the internal integer
+    assert "detail-xyz" not in out.text

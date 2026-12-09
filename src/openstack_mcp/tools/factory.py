@@ -39,6 +39,15 @@ SERVICE_TOOLSETS: dict[str, str] = {
     "dns": "dns",
     "orchestration": "orchestration",
     "object-store": "object_store",
+    "key-manager": "key_manager",
+    "shared-file-system": "shared_file_system",
+    "baremetal": "baremetal",
+    "container-infrastructure-management": "container_infra",
+    "database": "database",
+    "instance-ha": "instance_ha",
+    "accelerator": "accelerator",
+    "workflow": "workflow",
+    "message": "message",
 }
 
 

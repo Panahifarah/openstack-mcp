@@ -1,4 +1,5 @@
-"""Dedicated read tools for Octavia, Designate, Heat and Swift.
+"""Dedicated read tools for Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum,
+Trove, Masakari and Mistral; Cyborg and Zaqar are reachable through the generic tools only.
 
 Their writes are reachable through ``execute_service_operation`` only, which keeps the tool
 listing small; ``list_operations`` describes them.
@@ -6,10 +7,19 @@ listing small; ``list_operations`` describes them.
 
 from __future__ import annotations
 
-from openstack_mcp.services import dns as _dns  # noqa: F401  # registers descriptors
+from openstack_mcp.services import accelerator as _cyborg  # noqa: F401  # registers descriptors
+from openstack_mcp.services import baremetal as _ironic  # noqa: F401
+from openstack_mcp.services import container_infra as _magnum  # noqa: F401
+from openstack_mcp.services import database as _trove  # noqa: F401
+from openstack_mcp.services import dns as _dns  # noqa: F401
+from openstack_mcp.services import instance_ha as _masakari  # noqa: F401
+from openstack_mcp.services import key_manager as _barbican  # noqa: F401
 from openstack_mcp.services import load_balancer as _octavia  # noqa: F401
+from openstack_mcp.services import message as _zaqar  # noqa: F401
 from openstack_mcp.services import object_store as _swift  # noqa: F401
 from openstack_mcp.services import orchestration as _heat  # noqa: F401
+from openstack_mcp.services import shared_file_system as _manila  # noqa: F401
+from openstack_mcp.services import workflow as _mistral  # noqa: F401
 from openstack_mcp.services.base import REGISTRY
 from openstack_mcp.tools.factory import get_tool, list_tool
 from openstack_mcp.tools.spec import ToolSpec
@@ -80,6 +90,78 @@ READS: list[tuple[str, str, str, str, str, str | None]] = [
         'List object names and sizes in a container (never content). Use delimiter "/" for '
         "one folder level.",
         "object_store",
+        None,
+    ),
+    (
+        "key-manager.secret",
+        "list_secrets",
+        "List secrets",
+        "List the project's Barbican secrets: names, types, expiry. Payloads are never returned.",
+        "key_manager",
+        None,
+    ),
+    (
+        "shared-file-system.share",
+        "list_shares",
+        "List shares",
+        "List the project's Manila shares with protocol, size and status.",
+        "shared_file_system",
+        None,
+    ),
+    (
+        "shared-file-system.export_location",
+        "list_share_export_locations",
+        "List share export locations",
+        "List the mount paths of one share.",
+        "shared_file_system",
+        None,
+    ),
+    (
+        "baremetal.node",
+        "list_baremetal_nodes",
+        "List bare metal nodes",
+        "List Ironic nodes with power, provision and maintenance state. No credentials.",
+        "baremetal",
+        None,
+    ),
+    (
+        "baremetal.node",
+        "get_baremetal_node",
+        "Get bare metal node",
+        "Show one Ironic node's state, last error and instance. No credentials.",
+        "baremetal",
+        "node_id",
+    ),
+    (
+        "container-infrastructure-management.cluster",
+        "list_coe_clusters",
+        "List container clusters",
+        "List the project's Magnum clusters with status and node counts.",
+        "container_infra",
+        None,
+    ),
+    (
+        "database.instance",
+        "list_database_instances",
+        "List database instances",
+        "List the project's Trove database instances with datastore and status.",
+        "database",
+        None,
+    ),
+    (
+        "workflow.execution",
+        "list_workflow_executions",
+        "List workflow executions",
+        "List Mistral workflow executions with status and errors (no inputs or outputs).",
+        "workflow",
+        None,
+    ),
+    (
+        "instance-ha.notification",
+        "list_ha_notifications",
+        "List HA notifications",
+        "List Masakari failure notifications and their recovery status.",
+        "instance_ha",
         None,
     ),
 ]

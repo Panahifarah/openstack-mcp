@@ -50,7 +50,7 @@ async def test_capabilities_are_honest(fake_cloud: FakeCloud) -> None:
     # Nothing is implemented for compute yet in this test's registry state unless adapters
     # registered it; the level must come from the registry, never from the catalog.
     assert compute["server_support"] in {"not_implemented", "partial", "supported"}
-    assert "key-manager" in data["not_in_catalog"]
+    assert "alarm" in data["not_in_catalog"]
     dns = next(s for s in data["services"] if s["service_type"] == "dns")
     assert dns["server_support"] in {"partial", "supported"}
 

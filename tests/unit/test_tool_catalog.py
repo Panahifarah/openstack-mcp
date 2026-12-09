@@ -59,7 +59,8 @@ def test_descriptor_registry_invariants() -> None:
             assert op.target is not None, key
         for name in op.params.model_fields:
             assert "password" not in name, key
-            assert "secret" not in name, key
+            # An ID that names a secret (secret_id) is fine; a value that is one is not.
+            assert "secret" not in name or name.endswith("_id"), key
     for desc in REGISTRY.resources.values():
         for name in desc.model.model_fields:
             assert name not in {"password", "admin_password", "private_key", "secret"}, desc.key

@@ -46,6 +46,15 @@ KNOWN_TOOLSETS = frozenset(
         "dns",
         "orchestration",
         "object_store",
+        "key_manager",
+        "shared_file_system",
+        "baremetal",
+        "container_infra",
+        "database",
+        "instance_ha",
+        "accelerator",
+        "workflow",
+        "message",
     }
 )
 

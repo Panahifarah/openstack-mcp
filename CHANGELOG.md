@@ -49,6 +49,21 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   `get_stack`, `list_stack_events`, `list_containers`, `list_objects`. Writes for these services go through
   `execute_service_operation`.
 
+- Key Manager (Barbican) adapter: secret, container and order metadata; secret and container deletion. Payloads
+  are never requested.
+- Shared File Systems (Manila) adapter: 5 resource types and 7 operations. Access keys are never returned and
+  granting access is high risk.
+- Bare Metal (Ironic) adapter: nodes and ports read with a field allowlist, power and maintenance operations. No
+  provisioning actions.
+- Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
+- Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
+  `get_baremetal_node`, `list_coe_clusters`.
+- Database (Trove), Instance HA (Masakari), Accelerator (Cyborg), Workflow (Mistral) and Messaging (Zaqar)
+  adapters, mostly read-only: no database passwords, execution inputs or outputs, message bodies, subscriber
+  addresses or notification payloads are returned. Operations: Trove instance deletion and Masakari host
+  maintenance. Read tools `list_database_instances`, `list_workflow_executions`, `list_ha_notifications`.
+- Tests make openstacksdk reject unknown query keys and check every advertised filter against it.
+
 ### Changed
 - Tool definitions omit the per-property `title` annotations of the JSON Schemas, to keep tool listings smaller.
 - `ExecutionContext.conn` is typed as openstacksdk's `Connection`, so mypy checks every SDK call. Identity and
@@ -59,3 +74,5 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   every call failed with a `TypeError`. Found by the new type checking.
 - A service missing from the catalog was reported as `not_configured` ("credentials are missing or incomplete")
   because openstacksdk's `ServiceDisabledException` subclasses `ConfigException`. It is now `unsupported`.
+- The Manila share deletion preview would have counted every snapshot of the project: openstacksdk silently drops
+  the unknown `share_id` query key. It now filters by share locally.

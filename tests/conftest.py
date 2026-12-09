@@ -35,6 +35,15 @@ SERVICES = {
     "dns": "https://designate.example.com",
     "orchestration": f"https://heat.example.com/v1/{PROJECT_A}",
     "object-store": f"https://swift.example.com/v1/AUTH_{PROJECT_A}",
+    "key-manager": "https://barbican.example.com",
+    "shared-file-system": f"https://manila.example.com/v2/{PROJECT_A}",
+    "baremetal": "https://ironic.example.com",
+    "container-infrastructure-management": "https://magnum.example.com/v1",
+    "database": f"https://trove.example.com/v1.0/{PROJECT_A}",
+    "instance-ha": "https://masakari.example.com/v1",
+    "accelerator": "https://cyborg.example.com/v2",
+    "workflow": "https://mistral.example.com/v2",
+    "message": "https://zaqar.example.com/v2",
 }
 
 
@@ -120,3 +129,22 @@ def _quiet_audit() -> Iterator[None]:
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"
+
+
+@pytest.fixture(autouse=True)
+def _strict_sdk_queries(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make openstacksdk reject query keys it does not know.
+
+    ``Resource.list`` discards unknown keys silently, so a filter or a project pin with a wrong
+    name would widen a listing without any error. In tests every unknown key fails.
+    """
+    from openstack import resource
+
+    original = resource.QueryParameters._validate
+
+    def strict(
+        self: Any, query: Any, base_path: Any = None, allow_unknown_params: bool = False
+    ) -> Any:
+        return original(self, query, base_path, allow_unknown_params=False)
+
+    monkeypatch.setattr(resource.QueryParameters, "_validate", strict)

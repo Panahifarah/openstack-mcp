@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `51e11e4` plus the uncommitted Phase 4 (part 1) working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `c2b5a6a` plus the uncommitted Phase 4 (parts 2 and 3) working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -11,9 +11,9 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat and Swift responses via requests-mock; in-process and subprocess MCP clients) | **161/161 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
-| Line + branch coverage | 77% (lowest: Neutron 61%, Cinder 64%, Heat 64%, Octavia 68%: many operations have no own test yet) | `uv run pytest --cov` |
-| Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (42 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral and Zaqar responses via requests-mock; in-process and subprocess MCP clients) | **304/304 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Line + branch coverage | 78% (lowest: Neutron 61%, Cinder 64%, Heat 64%, Octavia 68%: many operations have no own test yet) | `uv run pytest --cov` |
+| Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (51 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack (DevStack or other) | **Not run.** The DevStack job and 7 live tests exist but have never executed | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
 
 ## Foundation (Phase 2)
@@ -76,6 +76,11 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 | `list_load_balancers`, `list_dns_recordsets`, `get_stack`, `list_objects` | read | Unit Tested (project pinning, foreign zone refused, no stack parameters or outputs, metadata only) |
 | `get_load_balancer`, `list_dns_zones`, `list_stacks`, `list_stack_events`, `list_containers` | read | Implemented; share the tested list/get code path but have **no own tests** |
 | Octavia, Designate, Heat and Swift operations through `execute_service_operation` | per operation | Tested: `load_balancer.create` and `.delete`, `listener.create` (validation), `recordset.create` and `.update`, `stack.create` (preview), `container.delete`, `object.delete` (validation). Others **no own tests yet** |
+| `list_baremetal_nodes`, `get_baremetal_node` | read | Unit Tested: field allowlist sent, no credentials returned |
+| `list_secrets`, `list_shares`, `list_share_export_locations`, `list_coe_clusters` | read | Implemented; share the tested list code path (secret metadata and access rules are tested through `get_resource` and `list_resources`) but have **no own tests** |
+| `list_workflow_executions`, `list_ha_notifications` | read | Unit Tested: no inputs, outputs or payloads returned |
+| `list_database_instances` | read | Implemented; shares the tested list code path; **no own test** (Trove users and the delete preview are tested) |
+| Every advertised list filter and project pin | — | Unit Tested: `tests/unit/test_query_filters.py` sets every filter of every resource with openstacksdk made strict, and a guard test proves a planted unknown key is caught (Placement traits use their own list and are checked by their query mapping) |
 
 ## OpenStack services
 
@@ -95,6 +100,14 @@ reads and operations reports `supported`, Placement (reads only) `partial`, and 
 | Designate | Unit Tested (zone boundary, update preview, foreign zone) against mocked responses; **live unverified**. 2 resource types, 5 operations. See [DNS](services/dns.md) |
 | Heat | Unit Tested (no parameters or outputs returned, template screening, create preview) against mocked responses; **live unverified**. 3 resource types, 5 operations. See [orchestration](services/orchestration.md) |
 | Swift | Unit Tested (name validation, metadata-only listing, delete preview, ACL shown) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [object storage](services/object_store.md) |
-| Barbican, Manila, Ironic, Magnum, Trove, Masakari, Cyborg, Mistral, Zaqar | Planned (Phase 4, SDK proxies) |
+| Barbican | Unit Tested (payload never requested, consumer warning, fallback without the consumer API) against mocked responses; **live unverified**. 3 resource types, 2 operations. See [key manager](services/key_manager.md) |
+| Manila | Unit Tested (no access keys, open-grant warning, per-share snapshot count, no shrink) against mocked responses; **live unverified**. 5 resource types, 7 operations. See [shared file systems](services/shared_file_system.md) |
+| Ironic | Unit Tested (field allowlist sent, no credentials returned, power-off warning) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [bare metal](services/baremetal.md) |
+| Magnum | Unit Tested (no proxy settings, shrink warning) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [container infrastructure](services/container_infra.md) |
+| Trove | Unit Tested (no user passwords, delete preview) against mocked responses; **live unverified**. 4 resource types, 1 operation. See [database](services/database.md) |
+| Masakari | Unit Tested (no notification payload, UUIDs as IDs) against mocked responses; **live unverified**. 3 resource types, 2 operations; no server-side markers. See [instance HA](services/instance_ha.md) |
+| Cyborg | Implemented, read-only; only the filter checks run against it; **no own tests**, **live unverified**. 4 resource types. See [accelerator](services/accelerator.md) |
+| Mistral | Unit Tested (no inputs, outputs or parameters) against mocked responses; **live unverified**. 3 resource types, read-only. See [workflow](services/workflow.md) |
+| Zaqar | Unit Tested (subscriber scheme only) against mocked responses; **live unverified**. 2 resource types, read-only. See [messaging](services/message.md) |
 | Aodh, Watcher, CloudKitty, Zun, Tacker, Blazar, Freezer, Adjutant | Planned (Phase 4, declared REST operations) |
 | Senlin, Monasca and other retired projects | Not planned (retired upstream; see the [capability matrix](research/openstack-capability-matrix.md)) |
