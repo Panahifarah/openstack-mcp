@@ -17,6 +17,26 @@ uv run ruff check && uv run ruff format --check && uv run mypy src
 | `tests/integration/` | Against a real OpenStack (Phase 3). Marked `integration`, and skipped unless `OS_CLOUD` names a **disposable** cloud | Yes |
 | `tests/compatibility/` | Per-service compatibility matrix (Phase 7) | Yes |
 
+## OpenAPI specs
+
+`scripts/openapi/` pins one build of the OpenStack codegenerator's OpenAPI specs (ADR-007):
+
+- `pin.json` names the codegenerator change, the Zuul build, the archive URL and its SHA-256.
+- `index.json` is derived from that archive and committed: per service and major version, each operation's method,
+  path relative to the version root, operation ID, microversion range, deprecation flag and query parameters. The
+  specs themselves (about 17 MB of YAML) are not committed.
+- `build_index.py` rebuilds the index (network needed; the archive's SHA-256 must match the pin). Zuul keeps build
+  artifacts for a limited time: to re-pin, point `pin.json` at a newer successful build of
+  `codegenerator-tox-publish-openapi-specs`, update the SHA-256 and rebuild.
+- `coverage.py` prints a Markdown report: spec operations per service next to the resource types and operations this
+  server registers. Only declared REST calls are matched path by path; SDK-backed operations call openstacksdk methods
+  and carry no path, so for them the report compares counts only.
+
+`tests/unit/test_openapi.py` checks, without network access, that every declared REST call of a service with a spec
+exists in the spec (method and path, not deprecated, microversion within range) and that REST-backed list filters are
+query parameters of the spec's list operation. Services without a published spec (Aodh, CloudKitty, Zun, Blazar) are
+listed explicitly; their declarations were checked against the api-ref by hand.
+
 ## Fake cloud
 
 `tests/conftest.py::fake_cloud` serves a Keystone v3 token with a full catalog through `requests-mock`, using

@@ -1,0 +1,9 @@
+{
+  "source": "OpenStack codegenerator OpenAPI specs (docs archive of the codegenerator-tox-publish-openapi-specs job)",
+  "codegenerator_change": "https://review.opendev.org/c/openstack/codegenerator/+/1019110/4",
+  "zuul_build": "https://zuul.opendev.org/t/openstack/build/ef855bdbafbf451ca2fedb46ccf54f2a",
+  "pipeline": "gate",
+  "built": "2026-12-09T11:43:37Z",
+  "archive_url": "https://2299bec346904d21ec94-ba6ff9c76bcc1bf2cecbc20953de6cba.ssl.cf2.rackcdn.com/openstack/ef855bdbafbf451ca2fedb46ccf54f2a/docs-html.tar.gz",
+  "archive_sha256": "806203806d7f1b6ef7b3b5a12207a34c3d3becbc5006f86135903346a433c213"
+}

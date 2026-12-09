@@ -96,6 +96,7 @@ REGISTRY.resource(
         list_fn=lambda ctx, q, p: _leases(ctx),
         get_fn=lambda ctx, i, p: _get(ctx, i),
         owner_attr="project_id",
+        declared_list=LEASES,
     )
 )
 REGISTRY.resource(
@@ -107,6 +108,7 @@ REGISTRY.resource(
         list_fn=lambda ctx, q, p: rest.items(ctx, HOSTS),
         get_fn=lambda ctx, i, p: rest.one(ctx, HOST, {"host_id": i}),
         typical_role="admin",
+        declared_list=HOSTS,
     )
 )
 

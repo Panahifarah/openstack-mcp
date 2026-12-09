@@ -116,6 +116,7 @@ def _register(
             filters=filters,
             marker_supported=marker,
             typical_role="admin",
+            declared_list=listing,
         )
     )
 

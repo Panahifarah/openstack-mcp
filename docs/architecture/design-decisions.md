@@ -81,6 +81,9 @@ an ADR by adding a new one. Do not rewrite an accepted ADR.
   - Pin a spec revision under `scripts/`. A check script validates declared REST operations and produces a coverage report.
   - Risk is always assigned by a human, never derived from the HTTP method.
 - **Trade-off:** we don't get coverage automatically. In exchange, every exposed operation is reviewed.
+- **Implementation (2026-12-09):** the codegenerator publishes its specs only as Zuul build artifacts. The pinned
+  build has specs for 15 services (2,030 operations); the repository keeps a derived operation index rather than the
+  17 MB of YAML. See [OpenAPI specs](../development/testing.md#openapi-specs).
 
 ## ADR-008: Read-only default, risk tiers, registration-time gating
 

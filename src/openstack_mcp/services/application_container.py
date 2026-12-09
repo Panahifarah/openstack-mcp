@@ -92,6 +92,7 @@ REGISTRY.resource(
         get_fn=lambda ctx, i, p: _get(ctx, i),
         filters=ContainerFilters,
         owner_attr="project_id",
+        declared_list=CONTAINERS,
     )
 )
 REGISTRY.resource(
@@ -103,6 +104,7 @@ REGISTRY.resource(
         list_fn=lambda ctx, q, p: rest.items(ctx, CAPSULES),
         get_fn=lambda ctx, i, p: rest.one(ctx, CAPSULE, {"capsule_id": i}),
         owner_attr="project_id",
+        declared_list=CAPSULES,
     )
 )
 

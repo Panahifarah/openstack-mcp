@@ -76,6 +76,7 @@ REGISTRY.resource(
         SummaryRow,
         list_fn=lambda ctx, q, p: _summary(ctx, q),
         filters=SummaryFilters,
+        declared_list=SUMMARY,
     )
 )
 REGISTRY.resource(
@@ -87,5 +88,6 @@ REGISTRY.resource(
         list_fn=lambda ctx, q, p: rest.items(ctx, MODULES),
         get_fn=lambda ctx, i, p: rest.one(ctx, MODULE, {"module_id": i}),
         typical_role="admin",
+        declared_list=MODULES,
     )
 )

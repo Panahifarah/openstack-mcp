@@ -110,6 +110,7 @@ REGISTRY.resource(
         filters=AlarmFilters,
         marker_supported=True,
         owner_attr="project_id",
+        declared_list=ALARMS,
     )
 )
 REGISTRY.resource(
@@ -120,6 +121,7 @@ REGISTRY.resource(
         AlarmChange,
         list_fn=lambda ctx, q, p: _history(ctx, p or ""),
         parent="alarm_id",
+        declared_list=HISTORY,
     )
 )
 

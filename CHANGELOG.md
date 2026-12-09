@@ -58,6 +58,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- Pinned codegenerator OpenAPI build (`scripts/openapi/pin.json`) and a derived operation index of 15 services and
+  2,030 operations; a test validates every declared REST call with a published spec (method, path, deprecation,
+  microversion range, list query parameters) offline; `scripts/openapi/coverage.py` prints a coverage report.
 - Declared REST calls for services openstacksdk has no typed resources for: fixed path templates, one-segment
   percent-encoded values and an explicit major API version per call, sent through the service's SDK proxy.
 - Alarm (Aodh), Resource optimization (Watcher), Rating (CloudKitty), Application container (Zun) and Reservation

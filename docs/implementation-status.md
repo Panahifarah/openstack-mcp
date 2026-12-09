@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `4a82b68` plus the uncommitted Phase 4 (part 4, declared REST) working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `8b684b7` plus the uncommitted Phase 5 (OpenAPI specs) working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -11,7 +11,7 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **349/349 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **385/385 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
 | Line + branch coverage | 80% (lowest: Neutron 61%, Cinder 64%, Heat 64%, Octavia 68%: many operations have no own test yet) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack (DevStack or other) | **Not run.** The DevStack job and 7 live tests exist but have never executed | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
@@ -43,6 +43,15 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 | Resources and prompts | Planned | Phase 3–6 |
 | Long-running operation polling (`wait=true`) | Unit Tested (Nova) | `test_wait_polls_until_target_state`. Bounded by `wait_timeout_seconds` and the call deadline. No MCP progress notifications yet |
 | Rate limiting | Planned | Phase 6 |
+
+## API specs (Phase 5)
+
+| Component | Status | Evidence / notes |
+|---|---|---|
+| Pinned codegenerator spec build and derived operation index | Implemented | `scripts/openapi/pin.json`, `index.json` (15 services, 2,030 operations), `build_index.py`. Rebuilt from the pinned archive with a matching SHA-256 |
+| Declared REST calls validated against the specs | Unit Tested | `tests/unit/test_openapi.py`: all 13 Watcher calls exist, are not deprecated and use a microversion in range; Watcher list filters are spec query parameters. Aodh, CloudKitty, Zun and Blazar have **no published spec**; checked by hand only. Mutations (wrong path, wrong filter, too-new microversion) fail the test |
+| Coverage report | Implemented | `scripts/openapi/coverage.py`. Path-level only for declared REST calls; counts only for SDK-backed services |
+| Microversion-specific operations beyond the SDK's maxima | Planned | Needs declared REST for SDK-backed services; not started |
 
 ## Tools
 

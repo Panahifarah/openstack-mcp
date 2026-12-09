@@ -40,6 +40,8 @@ Query = dict[str, Any] | list[tuple[str, Any]]
 # One path segment: no slash, no dot-segments, no query or fragment characters.
 _SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:~-]{0,254}")
 _FORMATTER = string.Formatter()
+# Every declaration, for validation against the pinned OpenAPI index (tests/unit/test_openapi.py).
+DECLARED: list[RestCall] = []
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +67,7 @@ class RestCall:
         if any(not n.isidentifier() for n in names):
             raise ValueError(f"bad placeholder in {self.path!r}")
         object.__setattr__(self, "placeholders", names)
+        DECLARED.append(self)
 
 
 def segment(value: str, name: str) -> str:

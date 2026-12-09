@@ -21,6 +21,7 @@ from openstack_mcp.tools.spec import Preview, Target
 
 if TYPE_CHECKING:
     from openstack_mcp.core.execution import ExecutionContext
+    from openstack_mcp.services.rest import RestCall
 
 # IDs and names are passed to the SDK, which builds URLs from them. Path separators, query
 # characters and whitespace are never valid in OpenStack IDs, so they are rejected outright.
@@ -87,6 +88,9 @@ class ResourceDescriptor:
     parent: str | None = None  # name of the required parent ID, e.g. "server_id"
     typical_role: str = "reader"
     toolset: str = "generic"
+    # Adapter-only services: the declared REST call behind list_fn, so tests can check the
+    # filters against the service's OpenAPI spec.
+    declared_list: RestCall | None = None
 
     @property
     def key(self) -> str:
