@@ -101,3 +101,16 @@ def test_service_missing_from_catalog_is_unsupported_not_credentials() -> None:
     assert err.category is ErrorCategory.UNSUPPORTED
     assert "catalog" in err.message
     assert "credentials" not in err.message
+
+
+def test_non_json_response_is_unavailable_not_internal() -> None:
+    import requests
+
+    response = requests.Response()
+    response._content = b"<html>proxy error</html>"
+    try:
+        response.json()
+    except requests.exceptions.JSONDecodeError as exc:
+        error = normalize_exception(exc)
+    assert error.category == ErrorCategory.UNAVAILABLE
+    assert "not valid JSON" in error.message

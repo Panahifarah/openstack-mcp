@@ -13,6 +13,7 @@ from typing import Any
 
 from keystoneauth1 import exceptions as ksa_exc
 from openstack import exceptions as sdk_exc
+from requests import exceptions as requests_exc
 
 MAX_DETAIL_CHARS = 500
 
@@ -180,6 +181,12 @@ def normalize_exception(exc: BaseException) -> ToolError:
             (ksa_exc.ConnectTimeout, TimeoutError),
             ErrorCategory.TIMEOUT,
             "Timed out connecting to the OpenStack endpoint.",
+        ),
+        (
+            # Raised only by Response.json(): the service answered, but not with JSON.
+            requests_exc.JSONDecodeError,
+            ErrorCategory.UNAVAILABLE,
+            "The OpenStack service returned a response that is not valid JSON.",
         ),
         (
             ksa_exc.SSLError,

@@ -58,6 +58,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- Seeded schema-driven fuzzing of every tool's arguments (`tests/security/test_input_fuzzing.py`).
+- Names and IDs now reject control characters (CR, LF, NUL, ...); they were percent-encoded before, never sent raw.
+- A non-JSON response from an OpenStack service is reported as `unavailable`, not `internal`.
 - Rate limits as a safety net against runaway loops: tool calls per minute (default 600, process-wide) and executed
   writes per minute per cloud (default 30). Refused calls fail with `rate_limited` and a retry time, before anything
   reaches OpenStack, before the human is asked and without spending the confirmation token.

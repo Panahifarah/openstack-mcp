@@ -36,7 +36,8 @@ NameOrId = Annotated[
     Field(
         min_length=1,
         max_length=255,
-        pattern=r"^[^/?#\s][^/?#]*$",
+        # Spaces may appear inside names; control characters (CR, LF, NUL, ...) never do.
+        pattern=r"^[^/?#\s][^/?#\x00-\x1f\x7f]*$",
         description="Name or ID. An ambiguous name is an error, never a guess.",
     ),
 ]
