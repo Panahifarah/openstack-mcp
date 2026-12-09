@@ -9,8 +9,9 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any, cast
 
 import anyio
@@ -25,7 +26,7 @@ from openstack_mcp.core.connection import ConnectionManager
 from openstack_mcp.core.errors import ErrorCategory, ToolError, normalize_exception
 from openstack_mcp.core.scope import ExecutionScope, ScopeView, resolve_scope
 from openstack_mcp.security.audit import AuditLog
-from openstack_mcp.security.confirmation import ConfirmationManager
+from openstack_mcp.security.confirmation import EXCLUDED_ARGS, ConfirmationManager
 from openstack_mcp.security.policy import PolicyEngine, Risk
 from openstack_mcp.tools.spec import Confirmation, Preview, PreviewFn, Status, ToolSpec
 
@@ -112,6 +113,36 @@ class CallOutcome:
     text: str = field(default="")
 
 
+class Approval(StrEnum):
+    APPROVED = "approved"
+    DECLINED = "declined"  # declined or cancelled by the human
+    UNAVAILABLE = "unavailable"  # the client cannot ask the human
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalRequest:
+    tool: str
+    title: str
+    risk: Risk
+    scope: ExecutionScope
+    arguments: Mapping[str, Any]
+    token: str
+
+
+Approver = Callable[[ApprovalRequest], Awaitable[Approval]]
+
+
+class InputRequired(Exception):  # a control-flow signal, not an error
+    """Raised by an Approver that must first send the client a question (MCP 2026-07-28).
+
+    ``result`` is what the MCP layer returns; the client answers and repeats the call.
+    """
+
+    def __init__(self, result: Any) -> None:
+        super().__init__("input required")
+        self.result = result
+
+
 class Executor:
     def __init__(
         self,
@@ -128,7 +159,17 @@ class Executor:
         self.audit = audit
         self._limiter = anyio.CapacityLimiter(settings.limits.worker_threads)
 
-    async def call(self, spec: ToolSpec, arguments: Mapping[str, Any] | None) -> CallOutcome:
+    async def call(
+        self,
+        spec: ToolSpec,
+        arguments: Mapping[str, Any] | None,
+        approver: Approver | None = None,
+    ) -> CallOutcome:
+        """Run one tool call.
+
+        ``approver`` asks the human to approve a confirmed HIGH-risk call (MCP elicitation). It
+        may raise InputRequired, which propagates so the MCP layer can return it to the client.
+        """
         started = time.monotonic()
         raw = dict(arguments or {})
         scope: ExecutionScope | None = None
@@ -152,12 +193,16 @@ class Executor:
             dry_run = bool(getattr(args, "dry_run", False))
             token = getattr(args, "confirmation_token", None)
 
+            approval_notes: list[str] = []
             if risk == Risk.HIGH and token is not None and not dry_run:
-                self.confirmations.verify(token, spec.name, canonical, _require(scope))
+                approval_notes = await self._approve(
+                    spec, risk, canonical, _require(scope), token, approver
+                )
 
             needs_preview = risk > Risk.READ and (dry_run or (risk == Risk.HIGH and token is None))
 
             ctx, result = await self._run(spec, args, scope, risk=risk, preview=needs_preview)
+            ctx.warnings.extend(approval_notes)
 
             if needs_preview:
                 if not isinstance(result, Preview):
@@ -197,7 +242,7 @@ class Executor:
             self._audit(spec, risk, raw, scope, ctx, outcome_label, started)
             return CallOutcome(payload=payload, is_error=False, text=text)
         except BaseException as exc:  # normalize everything except cancellation
-            if isinstance(exc, anyio.get_cancelled_exc_class()):
+            if isinstance(exc, anyio.get_cancelled_exc_class() | InputRequired):
                 raise
             error = normalize_exception(exc)
             if error.category == ErrorCategory.INTERNAL and not isinstance(exc, ToolError):
@@ -222,6 +267,44 @@ class Executor:
             return CallOutcome(payload=payload, is_error=True, text=json.dumps(payload))
 
     # ------------------------------------------------------------------ helpers
+
+    async def _approve(
+        self,
+        spec: ToolSpec,
+        risk: Risk,
+        canonical: dict[str, Any],
+        scope: ExecutionScope,
+        token: str,
+        approver: Approver | None,
+    ) -> list[str]:
+        """Check the token, ask the human where the client allows it, then spend the token."""
+        handle = self.confirmations.check(token, spec.name, canonical, scope)
+        decision = Approval.UNAVAILABLE
+        if approver is not None:
+            arguments = {k: v for k, v in canonical.items() if k not in EXCLUDED_ARGS}
+            decision = await approver(
+                ApprovalRequest(spec.name, spec.title, risk, scope, arguments, token)
+            )
+        if decision == Approval.DECLINED:
+            self.confirmations.consume(handle)
+            raise ToolError(
+                ErrorCategory.CONFIRMATION_DECLINED,
+                "The user did not approve the operation. Nothing was changed.",
+            )
+        if decision == Approval.UNAVAILABLE:
+            if self.settings.profiles[scope.cloud].policy.require_elicitation:
+                raise ToolError(
+                    ErrorCategory.POLICY_DENIED,
+                    "This cloud profile requires human approval through MCP elicitation, which "
+                    "this client does not offer. Nothing was changed.",
+                )
+            self.confirmations.consume(handle)
+            return [
+                "Human approval was not requested: the client does not support elicitation, "
+                "so approval relied on the client's tool-approval settings."
+            ]
+        self.confirmations.consume(handle)
+        return []
 
     def _validate(self, spec: ToolSpec, raw: dict[str, Any]) -> BaseModel:
         try:
@@ -315,6 +398,7 @@ def _is_denial(error: ToolError) -> bool:
         ErrorCategory.POLICY_DENIED,
         ErrorCategory.SCOPE_DENIED,
         ErrorCategory.CONFIRMATION_INVALID,
+        ErrorCategory.CONFIRMATION_DECLINED,
         ErrorCategory.FORBIDDEN,
     }
 

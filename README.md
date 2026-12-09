@@ -45,6 +45,7 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md), [design decisions](docs/architectur
 | Multiple clouds, region and project allowlists, explicit scope in every result | Unit tested |
 | Read-only default, risk tiers, write tools hidden unless allowed | Unit tested |
 | Preview + single-use confirmation token for high-risk operations; dry-run | Unit tested (synthetic tools) |
+| Human approval of confirmed high-risk calls through MCP elicitation (both protocol eras), optional per profile | Unit tested (in-process MCP clients); no real client checked |
 | Audit events, log redaction, TLS enforced by default | Unit tested |
 | Context tools: `list_clouds`, `get_execution_scope`, `get_openstack_catalog`, `get_service_capabilities`, `get_api_versions` | Unit tested (fake catalog) |
 | Generic tools: `list_resource_types`, `list_resources`, `get_resource`, `list_operations`, `execute_service_operation` | Unit Tested (mocked APIs) |
@@ -55,7 +56,7 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md), [design decisions](docs/architectur
 | [Trove](docs/services/database.md), [Masakari](docs/services/instance_ha.md), [Cyborg](docs/services/accelerator.md), [Mistral](docs/services/workflow.md), [Zaqar](docs/services/message.md): 16 resource types, 3 operations; mostly read-only, read tools `list_database_instances`, `list_workflow_executions`, `list_ha_notifications` | Unit Tested (mocked APIs); live unverified |
 | [Aodh](docs/services/alarm.md), [Watcher](docs/services/resource_optimization.md), [CloudKitty](docs/services/rating.md), [Zun](docs/services/application_container.md), [Blazar](docs/services/reservation.md) through declared REST calls: 14 resource types, 6 operations; generic tools only | Unit Tested (mocked APIs); live unverified |
 | Tacker, Freezer, Adjutant | Deferred (see [services](docs/services/README.md#deferred-services)) |
-| MCP resources and prompts, elicitation-based confirmation, OAuth for HTTP | Planned |
+| MCP resources and prompts, OAuth for HTTP | Planned |
 
 The supported OpenStack services, their API versions and SDK support are listed in the
 [capability matrix](docs/research/openstack-capability-matrix.md).
@@ -138,7 +139,8 @@ Docker images are planned for Phase 8.
   - high-risk operations require a preview and a single-use token;
   - writes are audited;
   - secrets are never logged or returned.
-- A confirmation token proves only that the server previewed the call. It does not prove that a human approved it. See
+- A confirmation token proves only that the server previewed the call. It does not prove that a human approved it.
+  When the client supports elicitation, the server also asks the human before executing. See
   [docs/security/security-model.md](docs/security/security-model.md) and [SECURITY.md](SECURITY.md).
 
 ## Development and testing

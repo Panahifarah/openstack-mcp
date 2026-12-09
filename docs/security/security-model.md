@@ -25,7 +25,8 @@
 1. **Registration:** the tool exists only if its risk is at or below the profile's `max_risk`.
 2. **Executor policy:** re-checks mode, risk, toolset and scope allowlists on every call.
 3. **Ownership:** for project-owned resources, the fetched resource's `project_id` must equal the scope's project.
-4. **Confirmation:** HIGH operations need a valid single-use token from a preview of the *same* tool, arguments and scope.
+4. **Confirmation:** HIGH operations need a valid single-use token from a preview of the *same* tool, arguments and scope,
+   and, when the client supports elicitation, the human's approval (see below).
 5. **OpenStack policy:** Keystone and oslo.policy decide. A 403 is reported as `forbidden` and is never worked around.
 
 ## Confirmation tokens
@@ -35,6 +36,21 @@
 - Single use: nonces are kept in memory until expiry.
 - Default TTL: 300 s.
 - A token proves only that this server produced a preview for exactly this call. It does **not** prove human approval. Human approval comes from MCP elicitation, when the client supports it, or from the client's own tool-approval prompt, which `destructiveHint=true` encourages.
+
+## Human approval through elicitation
+
+- When a confirmed HIGH call arrives (valid token, not a dry run) and the client declared form elicitation, the server
+  asks before executing: tool, title, risk, cloud, region, project and arguments, with one boolean `approve` field.
+  - Protocol `2025-11-25` and earlier: an `elicitation/create` request during the call.
+  - Protocol `2026-07-28`: the call returns `InputRequiredResult`; the client asks and repeats the call with the
+    answer. The answer's key is derived from the token, so an answer to one call does not approve another.
+- The token is checked first and spent only once a decision is made. Decline, cancel or `approve: false` spends it and
+  returns `confirmation_declined`; nothing changes. Previews, dry runs, reads and lower-risk calls never ask.
+- When the client cannot ask (no elicitation capability, or no channel back to it, as on stateless HTTP in the
+  handshake era), the token alone counts and the result carries a warning saying so. Set `require_elicitation: true`
+  in a profile's policy (`OPENSTACK_MCP_REQUIRE_ELICITATION=true`) to refuse such calls with `policy_denied` instead.
+- Elicitation reaches a human only if the client shows the question to one. The MCP specification lets clients answer
+  on their own, so this raises the bar but does not prove a human decided.
 
 ## Audit events
 
@@ -60,5 +76,6 @@
 
 - A model given write access can still do harm within policy. Keep `max_risk` low and use least-privilege Keystone roles.
 - Sanitized OpenStack fault messages may reveal internal hostnames.
-- Without elicitation, confirmation depends on the client's approval UX.
+- Without elicitation, confirmation depends on the client's approval UX. With it, it depends on the client showing
+  the question to a human rather than answering it automatically.
 - openstacksdk thread-safety of a shared `Connection` is not documented upstream. It is mitigated by per-scope concurrency limits.

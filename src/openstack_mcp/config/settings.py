@@ -82,6 +82,12 @@ class PolicyConfig(_Frozen):
         description="Allow operations that make a service fetch a caller-supplied URL "
         "(for example Glance web-download). Server-side request forgery risk.",
     )
+    require_elicitation: bool = Field(
+        default=False,
+        description="Refuse high-risk operations unless the MCP client can ask the human "
+        "through elicitation. Without it, approval depends on the client's tool-approval "
+        "settings.",
+    )
 
     @field_validator("max_risk", mode="before")
     @classmethod
@@ -292,6 +298,10 @@ def _env_profile(env: Mapping[str, str]) -> dict[str, Any]:
     if "OPENSTACK_MCP_ALLOW_URL_IMPORT" in env:
         policy["allow_url_import"] = _bool(
             "OPENSTACK_MCP_ALLOW_URL_IMPORT", env["OPENSTACK_MCP_ALLOW_URL_IMPORT"]
+        )
+    if "OPENSTACK_MCP_REQUIRE_ELICITATION" in env:
+        policy["require_elicitation"] = _bool(
+            "OPENSTACK_MCP_REQUIRE_ELICITATION", env["OPENSTACK_MCP_REQUIRE_ELICITATION"]
         )
     if policy:
         profile["policy"] = policy

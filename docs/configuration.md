@@ -19,6 +19,7 @@ plugin works: password, `v3applicationcredential`, `v3token` and others.
 | `OPENSTACK_MCP_READ_ONLY` | `false` to allow writes (also set `OPENSTACK_MCP_MAX_RISK`) | `true` |
 | `OPENSTACK_MCP_MAX_RISK` | `read`, `low`, `medium` or `high` | `read` |
 | `OPENSTACK_MCP_ALLOW_URL_IMPORT` | Allow operations that make a service fetch a caller-supplied URL | `false` |
+| `OPENSTACK_MCP_REQUIRE_ELICITATION` | Refuse high-risk operations unless the client can ask the human through elicitation | `false` |
 | `OPENSTACK_MCP_ALLOW_INSECURE` | Allow `http://` auth URLs or `verify: false`. Test clouds only | `false` |
 | `OPENSTACK_MCP_API_TIMEOUT` | Seconds per OpenStack API request | `60` |
 

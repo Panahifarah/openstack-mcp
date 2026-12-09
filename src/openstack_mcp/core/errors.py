@@ -32,6 +32,7 @@ class ErrorCategory(StrEnum):
     POLICY_DENIED = "policy_denied"
     SCOPE_DENIED = "scope_denied"
     CONFIRMATION_INVALID = "confirmation_invalid"
+    CONFIRMATION_DECLINED = "confirmation_declined"
     RESPONSE_TOO_LARGE = "response_too_large"
     INTERNAL = "internal"
 

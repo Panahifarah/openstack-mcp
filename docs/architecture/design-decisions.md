@@ -110,6 +110,10 @@ an ADR by adding a new one. Do not rewrite an accepted ADR.
   - The `destructiveHint` annotation lets clients apply their own approval prompt.
   - The documentation states plainly that, **without elicitation, human approval depends on the client's tool-approval settings**.
 - **Trade-off:** one extra round-trip for HIGH operations.
+- **Implementation (2026-12-09):** elicitation asks for a boolean only, not the resource name: the executor asks
+  before the handler runs and does not know the resolved name. The question shows the arguments (IDs) and scope
+  instead. Profiles can refuse HIGH calls from clients without elicitation (`require_elicitation`). See the
+  [security model](../security/security-model.md#human-approval-through-elicitation).
 
 ## ADR-010: Errors are categories plus sanitized detail
 
@@ -119,6 +123,11 @@ an ADR by adding a new one. Do not rewrite an accepted ADR.
   - Quota detection uses status and body (403/413 with "quota", Neutron 409 `OverQuota`).
   - Tool errors are returned as MCP `isError` results so the model can correct itself. Protocol errors stay JSON-RPC errors.
 - **Trade-off:** fault messages can contain deployment detail. The sanitizer and length cap limit this, and the documentation names it as residual risk.
+- **Implementation (2026-12-09):** the categories in code are `invalid_argument`, `not_found`, `forbidden`,
+  `unauthenticated`, `quota_exceeded`, `conflict`, `rate_limited`, `unavailable`, `timeout`, `unsupported`,
+  `not_configured`, `policy_denied`, `scope_denied`, `confirmation_invalid`, `confirmation_declined`,
+  `response_too_large` and `internal` (`src/openstack_mcp/core/errors.py`). A missing token yields a preview, not an
+  error, so `confirmation_required` is not used.
 
 ## ADR-011: Configuration
 

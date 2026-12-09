@@ -7,6 +7,8 @@ configured scope allowlists into the JSON Schemas, and maps execution outcomes t
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import logging
 from importlib import resources
 from typing import Any
@@ -14,10 +16,17 @@ from typing import Any
 import mcp.types as types
 from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel import Server
+from mcp.shared.exceptions import NoBackChannelError
 
 from openstack_mcp import __version__
 from openstack_mcp.config.settings import Settings
-from openstack_mcp.core.execution import Executor
+from openstack_mcp.core.execution import (
+    Approval,
+    ApprovalRequest,
+    Approver,
+    Executor,
+    InputRequired,
+)
 from openstack_mcp.tools.spec import ToolSpec
 
 log = logging.getLogger(__name__)
@@ -141,6 +150,83 @@ class ToolCatalog:
         return list(self._tools)
 
 
+# --------------------------------------------------------------------------- human approval
+
+# The newest protocol drops server-to-client requests; questions ride on InputRequiredResult.
+MRTR_SINCE = "2026-07-28"
+APPROVAL_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "approve": {
+            "type": "boolean",
+            "title": "Approve",
+            "description": "Run this operation now.",
+            "default": False,
+        }
+    },
+    "required": ["approve"],
+}
+
+
+def _can_elicit(ctx: ServerRequestContext[Any]) -> bool:
+    caps = ctx.session.client_capabilities
+    elicitation = caps.elicitation if caps else None
+    if elicitation is None:
+        return False
+    # An empty capability object (protocol 2025-06-18) means form mode.
+    return elicitation.form is not None or elicitation.url is None
+
+
+def approval_message(req: ApprovalRequest) -> str:
+    args = json.dumps(dict(req.arguments), sort_keys=True, default=str)
+    if len(args) > 600:
+        args = args[:600] + "…"
+    project = req.scope.project_id or "(the profile default)"
+    return (
+        f'Approve the {req.risk.label}-risk operation "{req.title}" ({req.tool})?\n'
+        f"Cloud: {req.scope.cloud}; region: {req.scope.region or '(default)'}; "
+        f"project: {project}.\nArguments: {args}"
+    )
+
+
+def _decision(result: Any) -> Approval:
+    if not isinstance(result, types.ElicitResult) or result.action != "accept":
+        return Approval.DECLINED
+    return Approval.APPROVED if (result.content or {}).get("approve") is True else Approval.DECLINED
+
+
+def approver(ctx: ServerRequestContext[Any], params: types.CallToolRequestParams) -> Approver:
+    """Ask the human through MCP elicitation, in whichever way the protocol era allows."""
+
+    async def approve(req: ApprovalRequest) -> Approval:
+        if not _can_elicit(ctx):
+            return Approval.UNAVAILABLE
+        message = approval_message(req)
+        if ctx.protocol_version >= MRTR_SINCE:
+            # Bound to this token: an answer given for another call does not match.
+            key = "approve-" + hashlib.sha256(req.token.encode()).hexdigest()[:16]
+            answer = (params.input_responses or {}).get(key)
+            if answer is None:
+                form = types.ElicitRequestFormParams(
+                    message=message, requested_schema=APPROVAL_SCHEMA
+                )
+                raise InputRequired(
+                    types.InputRequiredResult(
+                        input_requests={key: types.ElicitRequest(params=form)}
+                    )
+                )
+            return _decision(answer)
+        try:
+            result = await ctx.session.elicit_form(
+                message, APPROVAL_SCHEMA, related_request_id=ctx.request_id
+            )
+        except NoBackChannelError:  # e.g. stateless HTTP: nowhere to send the question
+            return Approval.UNAVAILABLE
+        return _decision(result)
+
+    return approve
+
+
 def build_server(catalog: ToolCatalog, executor: Executor) -> Server[Any]:
     async def on_list_tools(
         ctx: ServerRequestContext[Any], params: types.PaginatedRequestParams | None
@@ -149,14 +235,18 @@ def build_server(catalog: ToolCatalog, executor: Executor) -> Server[Any]:
 
     async def on_call_tool(
         ctx: ServerRequestContext[Any], params: types.CallToolRequestParams
-    ) -> types.CallToolResult:
+    ) -> types.CallToolResult | types.InputRequiredResult:
         spec = catalog.specs.get(params.name)
         if spec is None:
             return types.CallToolResult(
                 content=[types.TextContent(type="text", text=f"Unknown tool {params.name!r}.")],
                 is_error=True,
             )
-        outcome = await executor.call(spec, params.arguments)
+        try:
+            outcome = await executor.call(spec, params.arguments, approver(ctx, params))
+        except InputRequired as pending:
+            result: types.InputRequiredResult = pending.result
+            return result
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=outcome.text)],
             structured_content=None if outcome.is_error else outcome.payload,
