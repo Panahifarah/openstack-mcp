@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `dd4b34a` plus the uncommitted Glance import fix and test working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `506d219` plus the uncommitted Manila scope fix and test working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -12,8 +12,8 @@ DevStack. **Verified** needs a dated live record. The only live record so far is
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **553/553 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
-| Line + branch coverage | 86% (lowest service modules: Keystone 74%, Manila 74%, Neutron 76%, Ironic 77%: some operations have no own test yet; Glance 99%; `__main__` shows 32% because its transports are tested in subprocesses, which coverage does not measure) | `uv run pytest --cov` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **570/570 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Line + branch coverage | 86% (lowest service modules: Keystone 74%, Neutron 76%, Ironic 77%: some operations have no own test yet; Glance and Manila 99%; `__main__` shows 32% because its transports are tested in subprocesses, which coverage does not measure) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack | **Partial, 2026-12-09:** 12/13 passed, 1 skipped (no Cinder in the cloud) on a kolla-ansible 2026.2 all-in-one, executor and real MCP transports; the CI DevStack matrix has never run. See [live checks](#live-checks) | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
 
@@ -191,7 +191,7 @@ reads and operations reports `supported`, Placement (reads only) `partial`, and 
 | Heat | Unit Tested (no parameters or outputs returned, template screening, create preview; ownership from `OS::project_id` for show, resources, events and every operation, re-checked at execution; other projects' rows dropped from admin lists; delete with `wait` until gone or `DELETE_FAILED`) against mocked responses; **live unverified**. 3 resource types, 5 operations. See [orchestration](services/orchestration.md) |
 | Swift | Unit Tested (name validation, metadata-only listing, delete preview, ACL shown) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [object storage](services/object_store.md) |
 | Barbican | Unit Tested (payload never requested, consumer warning, fallback without the consumer API) against mocked responses; admin credentials can read other projects' secret metadata by ID (no owner field); **live unverified**. 3 resource types, 2 operations. See [key manager](services/key_manager.md) |
-| Manila | Unit Tested (no access keys, open-grant warning, per-share snapshot count, no shrink) against mocked responses; **live unverified**. 5 resource types, 7 operations. See [shared file systems](services/shared_file_system.md) |
+| Manila | Unit Tested (no access keys, open-grant warning, per-share snapshot count, no shrink, snapshot owner from the parent share, share sources and revoked rules checked) against mocked responses; **live unverified**. 5 resource types, 7 operations. See [shared file systems](services/shared_file_system.md) |
 | Ironic | Unit Tested (field allowlist sent, no credentials returned, power-off warning) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [bare metal](services/baremetal.md) |
 | Magnum | Unit Tested (no proxy settings, shrink warning) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [container infrastructure](services/container_infra.md) |
 | Trove | Unit Tested (no user passwords, delete preview; owner from admin-only `tenant_id` checked on get, databases/users parent and delete) against mocked responses; **live unverified**. 4 resource types, 1 operation. See [database](services/database.md) |

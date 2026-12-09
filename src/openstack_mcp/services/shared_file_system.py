@@ -108,6 +108,25 @@ def _owned_share(ctx: ExecutionContext, share_id: str) -> Any:
     return share
 
 
+def _get_snapshot(ctx: ExecutionContext, snapshot_id: str) -> Any:
+    """A snapshot with its owner filled in.
+
+    Manila returns a snapshot's ``project_id`` only from API microversion 2.17, and openstacksdk
+    requests snapshots without a microversion. The owner is then taken from the parent share,
+    whose ``project_id`` every microversion returns.
+    """
+    snap = _manila(ctx).get_share_snapshot(snapshot_id)
+    if snap.project_id is None and snap.share_id:
+        snap.project_id = _manila(ctx).get_share(snap.share_id).project_id
+    return snap
+
+
+def _owned_snapshot(ctx: ExecutionContext, snapshot_id: str) -> Any:
+    snap = _get_snapshot(ctx, snapshot_id)
+    ensure_owned(ctx, snap, "project_id", "share snapshot")
+    return snap
+
+
 def _export_locations(ctx: ExecutionContext, q: dict[str, Any], parent: str | None) -> Any:
     share = _owned_share(ctx, parent or "")
     # Administrator export paths are only for admins; members get them only by policy error.
@@ -134,7 +153,7 @@ REGISTRY.resource(
         "Share snapshots of the project.",
         ShareSnapshot,
         list_fn=lambda ctx, q, p: _manila(ctx).share_snapshots(**q),
-        get_fn=lambda ctx, i, p: _manila(ctx).get_share_snapshot(i),
+        get_fn=lambda ctx, i, p: _get_snapshot(ctx, i),
         marker_supported=True,
         owner_attr="project_id",
     )
@@ -224,6 +243,11 @@ class CreateShareArgs(Wait):
 
 
 def _create_share(ctx: ExecutionContext, p: CreateShareArgs) -> ActionResult:
+    if p.snapshot_id:
+        _owned_snapshot(ctx, p.snapshot_id)
+    if p.share_network_id:
+        network = _manila(ctx).get_share_network(p.share_network_id)
+        ensure_owned(ctx, network, "project_id", "share network")
     share = _manila(ctx).create_share(**p.model_dump(exclude_none=True, exclude={"wait"}))
     ctx.targets.append(share.id)
     return _wait_share(ctx, "shared-file-system.share.create", share.id, p.wait, ("available",))
@@ -337,6 +361,13 @@ def _revoke(ctx: ExecutionContext, p: RevokeAccessArgs) -> ActionResult:
 
 def _revoke_deps(ctx: ExecutionContext, p: RevokeAccessArgs) -> list[str]:
     rule = _manila(ctx).get_access_rule(p.access_rule_id)
+    # Manila's deny_access checks this too, but the preview must not show another share's rule.
+    if rule.share_id != p.share_id:
+        raise ToolError(
+            ErrorCategory.NOT_FOUND,
+            "The access rule does not belong to this share.",
+            details={"share_id": p.share_id, "access_rule_id": p.access_rule_id},
+        )
     return [f"revokes {rule.access_type} {rule.access_to} ({rule.access_level})"]
 
 
@@ -461,7 +492,7 @@ for _op in (
         _delete_snapshot,
         target=owned_target(
             f"{KIND}.share_snapshot",
-            lambda c, i: _manila(c).get_share_snapshot(i),
+            _get_snapshot,
             "share_snapshot_id",
         ),
         consequences=("The snapshot is deleted permanently.",),

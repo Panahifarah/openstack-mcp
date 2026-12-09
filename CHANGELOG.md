@@ -75,6 +75,8 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   are dropped from lists. Member credentials were never affected (Heat scopes them).
 - Error results raised by a tool's handler now report the authenticated project; an earlier entry claimed this for
   all errors, but it held only for errors outside the handler.
+- Tests for Manila operations: snapshot owners, share sources, waiting for create and extend (`error` as
+  `conflict`), deletion, administrator export paths, granting and revoking access. Coverage: Manila 74% -> 99%.
 - Tests for Glance operations: private-filter pinning, delete preview (protection, servers booted from the image),
   ownership of public images of other projects, update fields, visibility, protection, (de)activation and URL import.
   Coverage: Glance 69% -> 99%, total 85% -> 86%.
@@ -135,6 +137,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   Image calls go through `ctx.keystone` and `ctx.glance`, which require API v3 and v2.
 
 ### Fixed
+- Manila snapshot ownership checks always passed: Manila returns a snapshot's `project_id` only from microversion
+  2.17, and openstacksdk requests snapshots without one. With an admin credential, another project's snapshot could
+  be read and deleted. The owner is now taken from the snapshot's share. `share.create` now also refuses another
+  project's snapshot or share network, and the revoke-access preview refuses a rule of a different share instead
+  of showing its grantee.
 - `image.image.import_from_url` reported a rejected import as accepted: openstacksdk's `import_image` returns the
   raw response and does not raise on an HTTP error, and its `create_image` does not check it. The import response is
   now checked; on failure the queued image record is deleted, and if that fails too the error names it.

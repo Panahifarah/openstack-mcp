@@ -84,7 +84,8 @@
   owner field. Single gets refuse other projects' resources, and generic lists drop their rows with a warning, for
   every resource type that declares an owner attribute. With an admin credential, a service that returns other
   projects' resources is kept in scope only if its adapter finds owner data: Heat (`OS::project_id`, list
-  `project`), Trove (`tenant_id`) and Mistral executions (`project_id`) needed service-specific sources. Known
+  `project`), Trove (`tenant_id`), Mistral executions (`project_id`) and Manila snapshots (the parent share's owner, because
+  `project_id` needs microversion 2.17, which openstacksdk does not request) needed service-specific sources. Known
   gap: Barbican returns any secret's metadata (not payload) to an admin by ID with no owner field to check. Zaqar is
   pinned by openstacksdk's `X-PROJECT-ID` header (the token's project); Masakari records have no project owner.
   Prefer member credentials; an admin credential widens what a missed check can reach.

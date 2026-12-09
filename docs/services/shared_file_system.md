@@ -44,7 +44,11 @@ one with its JSON Schema.
 ## Behaviour
 
 - **Project boundary.** Manila lists only the token's project; `all_projects` is never sent. Reading or changing
-  another project's share gives `scope_denied`.
+  another project's share or snapshot gives `scope_denied`, also with an admin credential. Manila returns a
+  snapshot's `project_id` only from microversion 2.17, which openstacksdk does not request, so a snapshot's owner
+  is taken from its share. `share.create` refuses another project's snapshot or share network as a source.
+- **Revoking access.** The preview refuses (`not_found`) an access rule that belongs to a different share, so it
+  never shows another share's grantee; Manila's own `deny_access` refuses that rule too.
 - **No access keys.** Access rules never return `access_key` (for cephx it is the secret that grants access).
   Administrator export locations are filtered out.
 - **Granting access is high risk.** The preview lists the existing rules, warns when an IP rule covers every address
@@ -55,5 +59,5 @@ one with its JSON Schema.
 
 ## Known limitations
 
-- Not live tested. No share networks or security services as operations, replicas, groups, transfers, manage and
+- Not live tested; operations are unit tested against mocked responses. No share networks or security services as operations, replicas, groups, transfers, manage and
   unmanage, metadata, revert to snapshot, or quotas yet.
