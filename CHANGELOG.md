@@ -58,6 +58,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- Live checks through real MCP transports (stdio, Streamable HTTP) with elicitation approve and decline:
+  `tests/integration/test_live_mcp.py`; 12/13 pass, 1 skipped, against the kolla-ansible 2026.2 all-in-one.
+- `OPENSTACK_MCP_HTTP_STATELESS`: environment switch for stateless HTTP (default `true`). Stateless HTTP cannot ask
+  `2025-11-25` clients for approval; `false` keeps sessions so they are asked.
+- Fixed: the integration cleanup sweep never matched the tests' resources (two prefixes from a double import).
 - First live run (partial), against a kolla-ansible 2026.2 all-in-one: 6/7 integration tests pass, 1 skipped (no
   Cinder). Recorded in `docs/implementation-status.md#live-checks`.
 - Fixed: `get_compute_usage` failed on real Nova (`Invalid datetime string`); timestamps are now sent as naive UTC.

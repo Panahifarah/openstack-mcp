@@ -27,7 +27,9 @@ from openstack_mcp.config.settings import load_settings
 CLOUD = os.environ.get("OPENSTACK_MCP_IT_CLOUD", "")
 ADMIN_CLOUD = os.environ.get("OPENSTACK_MCP_IT_ADMIN_CLOUD", "")
 ENABLED = bool(CLOUD) and os.environ.get("OPENSTACK_MCP_IT_DISPOSABLE") == "yes"
-PREFIX = f"osmcp-it-{secrets.token_hex(3)}"
+# pytest imports this file as ``conftest`` while the tests import ``tests.integration.conftest``:
+# two module objects. Keep one prefix per process, or the sweep never matches the tests' names.
+PREFIX = os.environ.setdefault("OPENSTACK_MCP_IT_PREFIX", f"osmcp-it-{secrets.token_hex(3)}")
 
 
 def pytest_collection_modifyitems(config: Any, items: list[pytest.Item]) -> None:

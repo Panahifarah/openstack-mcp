@@ -50,6 +50,9 @@
 - When the client cannot ask (no elicitation capability, or no channel back to it, as on stateless HTTP in the
   handshake era), the token alone counts and the result carries a warning saying so. Set `require_elicitation: true`
   in a profile's policy (`OPENSTACK_MCP_REQUIRE_ELICITATION=true`) to refuse such calls with `policy_denied` instead.
+- HTTP is stateless by default, so clients on `2025-11-25` or earlier are **not asked** over HTTP: the token alone
+  counts. Set `OPENSTACK_MCP_HTTP_STATELESS=false` to keep sessions and ask them, or `require_elicitation` to refuse.
+  `2026-07-28` clients are asked in both modes. Verified live on 2026-12-09.
 - Elicitation reaches a human only if the client shows the question to one. The MCP specification lets clients answer
   on their own, so this raises the bar but does not prove a human decided.
 

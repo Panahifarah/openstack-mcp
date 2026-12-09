@@ -116,3 +116,10 @@ def test_unknown_keys_rejected(tmp_path: Path) -> None:
     cfg.write_text("clouds:\n  - name: a\n    password: x\n")
     with pytest.raises(ConfigError, match="password"):
         load_settings({"OPENSTACK_MCP_CONFIG": str(cfg)})
+
+
+def test_http_stateless_switch() -> None:
+    assert load_settings({}).http.stateless is True
+    assert load_settings({"OPENSTACK_MCP_HTTP_STATELESS": "false"}).http.stateless is False
+    with pytest.raises(ConfigError):
+        load_settings({"OPENSTACK_MCP_HTTP_STATELESS": "maybe"})

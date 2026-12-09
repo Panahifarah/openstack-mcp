@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `fcbc9da` plus the uncommitted Phase 7 (first live run) working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `c07b866` plus the uncommitted Phase 7 (MCP transports live) working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -12,15 +12,33 @@ DevStack. **Verified** needs a dated live record. The only live record so far is
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **490/490 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **491/491 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
 | Line + branch coverage | 80% (lowest: Neutron 61%, Cinder 64%, Heat 64%, Octavia 68%: many operations have no own test yet) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
-| Live OpenStack | **Partial, 2026-12-09:** 6/7 passed, 1 skipped (no Cinder in the cloud) on a kolla-ansible 2026.2 all-in-one; the CI DevStack matrix has never run. See [live checks](#live-checks) | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
+| Live OpenStack | **Partial, 2026-12-09:** 12/13 passed, 1 skipped (no Cinder in the cloud) on a kolla-ansible 2026.2 all-in-one, executor and real MCP transports; the CI DevStack matrix has never run. See [live checks](#live-checks) | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
 
 ## Live checks
 
-**2026-12-09, partial.** Source: commit `fcbc9da` plus the working tree of this change (the fixes below), run from
-the workstation with `tests/integration`.
+**2026-12-09, partial, second run (MCP transports).** Source: commit `c07b866` plus the working tree of this change,
+same cloud and credentials as the first run below. `tests/integration`, all 13 tests: **12/13 passed, 1 skipped**
+(volume lifecycle, no Cinder); the 7 tests of the first run passed again.
+
+- **Transports:** the server as a subprocess with the MCP SDK's client: stdio on `2025-11-25` and `2026-07-28`;
+  Streamable HTTP with a bearer token, stateful on `2025-11-25` and stateless (the default) on `2026-07-28`. Tool
+  listing with output schemas, `get_execution_scope`, `list_servers` with structured content.
+- **Elicitation, live:** in those four combinations a real security-group deletion was asked about, declined
+  (`confirmation_declined`, group still present) and then approved (group deleted); each question named the group.
+- **Stateless HTTP with a `2025-11-25` client:** no back channel, so nobody is asked. Without
+  `require_elicitation` the deletion ran with the warning; with it, `policy_denied` and the group remained. This
+  is the designed fallback, previously untested; `OPENSTACK_MCP_HTTP_STATELESS` now sets the mode.
+- **Found and fixed:** the cleanup sweep had never matched the tests' resources (pytest loaded the integration
+  conftest twice, as two modules with different random prefixes); earlier runs were clean only because each test
+  cleans up after itself. Two security groups left by the `require_elicitation` case were deleted by hand. After
+  the fix the sweep removed that case's group, and an admin listing of the test project showed only `default`.
+- **Not covered:** any MCP client application (Claude Code, Claude Desktop, VS Code); the SDK's client is not one.
+
+**2026-12-09, partial, first run.** Source: commit `fcbc9da` plus the working tree of that change (the fixes below),
+run from the workstation with `tests/integration`.
 
 - **Cloud:** kolla-ansible all-in-one, OpenStack **2026.2**, Rocky Linux 10.2 base images, one compute host, plain
   HTTP (`OPENSTACK_MCP_IT_ALLOW_INSECURE=true`). Catalog: Keystone, Nova, Neutron, Glance, Placement. No Cinder,
@@ -75,7 +93,7 @@ the workstation with `tests/integration`.
 | MCP low-level server, strict schemas, annotations, structured output | Unit Tested | `tests/mcp/test_protocol.py`, both protocol eras (`2025-11-25` handshake, `2026-07-28` stateless) |
 | stdio transport | Unit Tested | `tests/mcp/test_transports.py` (subprocess) |
 | Streamable HTTP + static bearer + Host check | Unit Tested | `tests/mcp/test_transports.py` (subprocess, loopback) |
-| Elicitation-based confirmation | Unit Tested | `tests/mcp/test_elicitation.py`: in-process clients on `2025-11-25` (`elicitation/create`) and `2026-07-28` (`InputRequiredResult`); approve, decline, cancel, `approve: false`, no capability (warning), `require_elicitation`, previews never ask. Stateless-HTTP fallback (no back-channel) **not tested**; **no real client checked** (Claude Code, Claude Desktop) |
+| Elicitation-based confirmation | Unit Tested; **live partial** (2026-12-09: real security-group deletion declined and approved over stdio and HTTP in both protocol eras, stateless fallback and `require_elicitation` refusal; SDK client, no client application) | `tests/mcp/test_elicitation.py`: in-process clients on `2025-11-25` (`elicitation/create`) and `2026-07-28` (`InputRequiredResult`); approve, decline, cancel, `approve: false`, no capability (warning), `require_elicitation`, previews never ask. Stateless-HTTP fallback (no back-channel) **not tested**; **no real client checked** (Claude Code, Claude Desktop) |
 | OAuth 2.1 resource-server mode for HTTP | Planned | Phase 6 |
 | Resources and prompts | Planned | Phase 3–6 |
 | Long-running operation polling (`wait=true`) | Unit Tested (Nova) | `test_wait_polls_until_target_state`. Bounded by `wait_timeout_seconds` and the call deadline. No MCP progress notifications yet |

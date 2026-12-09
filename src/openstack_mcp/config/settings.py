@@ -338,6 +338,10 @@ def _apply_server_env(data: dict[str, Any], env: Mapping[str, str]) -> None:
     ):
         if var in env:
             http[key] = _split(env[var])
+    if "OPENSTACK_MCP_HTTP_STATELESS" in env:
+        http["stateless"] = _bool(
+            "OPENSTACK_MCP_HTTP_STATELESS", env["OPENSTACK_MCP_HTTP_STATELESS"]
+        )
     if "OPENSTACK_MCP_HTTP_BEARER_TOKEN_FILE" in env:
         http["bearer_token"] = _read_secret_file(
             "OPENSTACK_MCP_HTTP_BEARER_TOKEN_FILE", env["OPENSTACK_MCP_HTTP_BEARER_TOKEN_FILE"]

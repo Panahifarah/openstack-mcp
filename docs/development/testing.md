@@ -70,7 +70,11 @@ What they cover:
 - volume create, extend and delete with `wait=true`, asserting `final` is true;
 - server create, stop, start, console output and delete, when an active CirrOS image exists;
 - that a confirmation token works once only;
-- with an admin credential, that port, security group and router listings contain only the call's project.
+- with an admin credential, that port, security group and router listings contain only the call's project;
+- `test_live_mcp.py`: the server as a subprocess with a real MCP client, over stdio (protocols `2025-11-25` and
+  `2026-07-28`) and Streamable HTTP with a bearer token: tool listing, structured results, and a security group
+  deletion declined and then approved through elicitation. Over stateless HTTP a `2025-11-25` client is not asked:
+  the deletion runs with a warning, or is refused with `require_elicitation`.
 
 Each run names its resources `osmcp-it-<random>-...`. A session-end sweep deletes anything with that prefix through
 openstacksdk directly, so a failed test does not leave resources behind, and prints what it removed.

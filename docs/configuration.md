@@ -36,6 +36,7 @@ plugin works: password, `v3applicationcredential`, `v3token` and others.
 | `OPENSTACK_MCP_AUDIT_READS` | Also audit read calls | `false` |
 | `OPENSTACK_MCP_HTTP_HOST`, `_PORT`, `_PATH` | HTTP bind address and endpoint path | `127.0.0.1`, `8000`, `/mcp` |
 | `OPENSTACK_MCP_HTTP_BEARER_TOKEN_FILE` | File containing the shared bearer token. **Required** when binding to a non-loopback address | unset |
+| `OPENSTACK_MCP_HTTP_STATELESS` | Stateless Streamable HTTP: no session, any instance can serve any request. Clients on protocol 2025-11-25 or earlier then cannot be asked for approval (no back channel): HIGH-risk calls rely on the confirmation token alone, with a warning, or are refused when `require_elicitation` is set. `false` keeps sessions, so those clients are asked; 2026-07-28 clients are asked either way | `true` |
 | `OPENSTACK_MCP_HTTP_ALLOWED_HOSTS`, `_ALLOWED_ORIGINS` | Comma-separated `Host` and `Origin` allowlists (DNS-rebinding protection) | bind address and `localhost` |
 | `OPENSTACK_MCP_DEFAULT_LIST_LIMIT`, `_MAX_LIST_LIMIT` | List page sizes | `50`, `500` |
 | `OPENSTACK_MCP_MAX_RESPONSE_BYTES` | Results above this size fail with `response_too_large` | `524288` |
