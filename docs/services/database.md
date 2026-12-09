@@ -37,8 +37,12 @@ Run with `execute_service_operation` (`operation` = the key below, `params` = th
 - **No passwords.** Database users are returned with their name and database names only; users cannot be created,
   because a password would pass through the model's context.
 - **Deleting an instance is high risk.** The preview counts its databases. Trove keeps backups.
-- Trove lists only the token's project. Its instance records carry no project ID, so the ownership check relies on
-  that scoping.
+- **Project scope.** Trove lists only the token's project, also for an admin, but returns another project's
+  instance to an admin by ID. For admin callers, instance records carry the owner as `tenant_id`; the server checks
+  it for `get_resource`, the databases and users lists (on their parent instance) and delete, and drops other
+  projects' rows from lists. Member responses carry no owner, and Trove already scopes them. Source: Trove master,
+  `db/models.py` `find_by`, `instance/models.py` `Instances.load`, `instance/views.py`; not checked against a live
+  Trove.
 
 ## Known limitations
 

@@ -58,6 +58,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- **Security fix (lists):** generic lists now drop rows owned by other projects, with a warning, for every resource
+  type with an owner attribute, matching what single gets already refused. Covers APIs that list every project to
+  an admin credential.
+- **Security fix (Trove):** with an admin credential, database instances of other projects could be read, their
+  databases and users listed, and deleted: Trove skips its tenant check for admins and openstacksdk drops the
+  admin-only `tenant_id`. It is now kept and checked. The database docs wrongly said no owner was available.
 - **Security fix (Heat):** with an admin credential, stack tools could read and change other projects' stacks:
   Heat does not scope admins by ID, and an admin's stack list covers every project. Stacks are now checked against
   their `OS::project_id` (show, resources, events, every operation, again at execution), and other projects' rows

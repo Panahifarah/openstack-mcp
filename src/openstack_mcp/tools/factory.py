@@ -104,6 +104,8 @@ def list_page(
             f"{desc.key} does not support markers; narrow the filters instead.",
         )
     source = desc.list_fn(ctx, query, parent_id)
+    if desc.owner_attr is not None and ctx.project_id is not None:
+        source = _own_rows(ctx, desc, source)
     return make_page(
         source,
         size,
@@ -111,6 +113,26 @@ def list_page(
         marker_supported=desc.marker_supported,
         marker_of=lambda o: getattr(o, "id", None) or getattr(o, "name", None),
     )
+
+
+def _own_rows(ctx: ExecutionContext, desc: ResourceDescriptor, rows: Any) -> Any:
+    """Drop rows owned by another project, as fetch_one refuses them.
+
+    Several services list every project's resources to an admin credential unless asked not
+    to (Heat, Aodh, Magnum, ...). Rows without an owner value are kept, like in ensure_owned.
+    """
+    attr = cast(str, desc.owner_attr)
+    warned = False
+    for row in rows:
+        owner = getattr(row, attr, None)
+        if owner is None or owner == ctx.project_id:
+            yield row
+        elif not warned:
+            warned = True
+            ctx.warn(
+                f"Omitted {desc.name} rows of other projects that the API returned (likely an "
+                "admin credential); results are limited to this call's project."
+            )
 
 
 def fetch_one(

@@ -727,6 +727,8 @@ DB_INSTANCE = "d8000000-0000-0000-0000-000000000001"
 
 async def test_database_users_never_return_passwords(fake_cloud: FakeCloud) -> None:
     application = app(fake_cloud)
+    instance = {"instance": {"id": DB_INSTANCE, "name": "db1", "status": "ACTIVE"}}
+    fake_cloud.mocker.get(f"{TROVE}/instances/{DB_INSTANCE}", json=instance)
     fake_cloud.mocker.get(
         f"{TROVE}/instances/{DB_INSTANCE}/users",
         json=paged(
@@ -837,3 +839,41 @@ async def test_ha_notifications_hide_payload(fake_cloud: FakeCloud) -> None:
     assert item["status"] == "finished"
     assert item["id"] == "n1"  # the UUID the API uses, not the internal integer
     assert "detail-xyz" not in out.text
+
+
+def db_instance(owner: str | None) -> dict[str, Any]:
+    body: dict[str, Any] = {"id": DB_INSTANCE, "name": "db1", "status": "ACTIVE"}
+    if owner is not None:
+        body["tenant_id"] = owner  # Trove adds it for admin callers only
+    return {"instance": body}
+
+
+async def test_database_instance_of_another_project_is_refused(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{TROVE}/instances/{DB_INSTANCE}", json=db_instance(PROJECT_B))
+    shown = await call(
+        application, "get_resource", {"resource": "database.instance", "id": DB_INSTANCE}
+    )
+    assert shown.payload["error"]["category"] == "scope_denied", shown.payload
+    for child in ("database.database", "database.user"):
+        listed = await call(
+            application, "list_resources", {"resource": child, "parent_id": DB_INSTANCE}
+        )
+        assert listed.payload["error"]["category"] == "scope_denied", (child, listed.payload)
+    args = {"operation": "database.instance.delete", "params": {"instance_id": DB_INSTANCE}}
+    deleted = await call(application, "execute_service_operation", args)
+    assert deleted.payload["error"]["category"] == "scope_denied", deleted.payload
+    assert not history(fake_cloud, "DELETE")
+    assert not [
+        r for r in fake_cloud.mocker.request_history if r.path.endswith(("/databases", "/users"))
+    ]
+
+
+async def test_database_instance_of_own_project_is_shown(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(f"{TROVE}/instances/{DB_INSTANCE}", json=db_instance(PROJECT_A))
+    shown = await call(
+        application, "get_resource", {"resource": "database.instance", "id": DB_INSTANCE}
+    )
+    assert not shown.is_error, shown.payload
+    assert shown.payload["data"]["item"]["name"] == "db1"
