@@ -6,7 +6,8 @@ returned: they often carry credentials passed between tasks.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from functools import cache
+from typing import TYPE_CHECKING, Any
 
 from pydantic import Field
 
@@ -22,6 +23,21 @@ SERVICE = "workflow"
 
 def _mistral(ctx: ExecutionContext) -> MistralProxy:
     return ctx.conn.workflow
+
+
+# Mistral returns any project's execution to an admin, by ID and in the list without
+# all_projects (mistral db/v2/sqlalchemy/api.py _get_db_object_by_id, utils/rest_utils.py get_all:
+# "if all_projects or (auth_ctx.ctx().is_admin): insecure = True"). The response carries
+# project_id, which openstacksdk's Execution drops; the subclass keeps it for the ownership checks.
+@cache
+def _execution_type() -> Any:
+    from openstack import resource
+    from openstack.workflow.v2.execution import Execution as SdkExecution
+
+    class OwnedExecution(SdkExecution):
+        project_id = resource.Body("project_id")
+
+    return OwnedExecution
 
 
 class Workflow(SdkModel):
@@ -44,6 +60,7 @@ class Execution(SdkModel):
     status_info: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
+    project_id: str | None = None
 
 
 class CronTrigger(SdkModel):
@@ -81,8 +98,10 @@ REGISTRY.resource(
         "execution",
         "Workflow executions with status and error information (no inputs or outputs).",
         Execution,
-        list_fn=lambda ctx, q, p: _mistral(ctx).executions(**q),
-        get_fn=lambda ctx, i, p: _mistral(ctx).get_execution(i),
+        # Proxy.executions()/get_execution() are _list/_get(Execution); only the owner key is added.
+        list_fn=lambda ctx, q, p: _mistral(ctx)._list(_execution_type(), **q),
+        get_fn=lambda ctx, i, p: _mistral(ctx)._get(_execution_type(), i),
+        owner_attr="project_id",
         marker_supported=True,
     )
 )

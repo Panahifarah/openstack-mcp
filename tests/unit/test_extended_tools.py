@@ -877,3 +877,30 @@ async def test_database_instance_of_own_project_is_shown(fake_cloud: FakeCloud) 
     )
     assert not shown.is_error, shown.payload
     assert shown.payload["data"]["item"]["name"] == "db1"
+
+
+EXECUTION = "e0e00000-0000-0000-0000-000000000001"
+
+
+def execution(owner: str, ident: str = EXECUTION, name: str = "backup") -> dict[str, Any]:
+    return {"id": ident, "workflow_name": name, "state": "SUCCESS", "project_id": owner}
+
+
+async def test_workflow_execution_of_another_project_is_refused(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(f"{MISTRAL}/executions/{EXECUTION}", json=execution(PROJECT_B))
+    out = await call(
+        application, "get_resource", {"resource": "workflow.execution", "id": EXECUTION}
+    )
+    assert out.payload["error"]["category"] == "scope_denied", out.payload
+
+
+async def test_workflow_execution_list_drops_other_projects(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    other = "e0e00000-0000-0000-0000-000000000002"
+    rows = [execution(PROJECT_A), execution(PROJECT_B, other, "theirs")]
+    fake_cloud.mocker.get(f"{MISTRAL}/executions", json=paged("executions", rows))
+    out = await call(application, "list_workflow_executions", {})
+    assert not out.is_error, out.payload
+    assert [i["workflow_name"] for i in out.payload["data"]["items"]] == ["backup"]
+    assert "theirs" not in out.text

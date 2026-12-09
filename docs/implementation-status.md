@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `10ab45c` plus the uncommitted list-scope and Trove working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `5a8ef9f` plus the uncommitted Mistral scope working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -12,7 +12,7 @@ DevStack. **Verified** needs a dated live record. The only live record so far is
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **514/514 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **516/516 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
 | Line + branch coverage | 83% (lowest service modules: Octavia 69%, Cinder 72%, Neutron 76%, Heat 83%: some operations have no own test yet; `__main__` shows 32% because its transports are tested in subprocesses, which coverage does not measure) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack | **Partial, 2026-12-09:** 12/13 passed, 1 skipped (no Cinder in the cloud) on a kolla-ansible 2026.2 all-in-one, executor and real MCP transports; the CI DevStack matrix has never run. See [live checks](#live-checks) | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
@@ -190,14 +190,14 @@ reads and operations reports `supported`, Placement (reads only) `partial`, and 
 | Designate | Unit Tested (zone boundary, update preview, foreign zone) against mocked responses; **live unverified**. 2 resource types, 5 operations. See [DNS](services/dns.md) |
 | Heat | Unit Tested (no parameters or outputs returned, template screening, create preview; ownership from `OS::project_id` for show, resources, events and every operation, re-checked at execution; other projects' rows dropped from admin lists; delete with `wait` until gone or `DELETE_FAILED`) against mocked responses; **live unverified**. 3 resource types, 5 operations. See [orchestration](services/orchestration.md) |
 | Swift | Unit Tested (name validation, metadata-only listing, delete preview, ACL shown) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [object storage](services/object_store.md) |
-| Barbican | Unit Tested (payload never requested, consumer warning, fallback without the consumer API) against mocked responses; **live unverified**. 3 resource types, 2 operations. See [key manager](services/key_manager.md) |
+| Barbican | Unit Tested (payload never requested, consumer warning, fallback without the consumer API) against mocked responses; admin credentials can read other projects' secret metadata by ID (no owner field); **live unverified**. 3 resource types, 2 operations. See [key manager](services/key_manager.md) |
 | Manila | Unit Tested (no access keys, open-grant warning, per-share snapshot count, no shrink) against mocked responses; **live unverified**. 5 resource types, 7 operations. See [shared file systems](services/shared_file_system.md) |
 | Ironic | Unit Tested (field allowlist sent, no credentials returned, power-off warning) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [bare metal](services/baremetal.md) |
 | Magnum | Unit Tested (no proxy settings, shrink warning) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [container infrastructure](services/container_infra.md) |
 | Trove | Unit Tested (no user passwords, delete preview; owner from admin-only `tenant_id` checked on get, databases/users parent and delete) against mocked responses; **live unverified**. 4 resource types, 1 operation. See [database](services/database.md) |
 | Masakari | Unit Tested (no notification payload, UUIDs as IDs) against mocked responses; **live unverified**. 3 resource types, 2 operations; no server-side markers. See [instance HA](services/instance_ha.md) |
 | Cyborg | Implemented, read-only; **no own tests** (it has no filters, so the query checks do not cover it either), **live unverified**. 4 resource types. See [accelerator](services/accelerator.md) |
-| Mistral | Unit Tested (no inputs, outputs or parameters) against mocked responses; **live unverified**. 3 resource types, read-only. See [workflow](services/workflow.md) |
+| Mistral | Unit Tested (no inputs, outputs or parameters; execution owner checked on get and list) against mocked responses; **live unverified**. 3 resource types, read-only. See [workflow](services/workflow.md) |
 | Zaqar | Unit Tested (subscriber scheme only) against mocked responses; **live unverified**. 2 resource types, read-only. See [messaging](services/message.md) |
 | Declared REST layer | Unit Tested (one-segment values, checked declarations, explicit major version on unversioned and versioned catalog entries, missing version refused, HTTP errors raised, unexpected shapes refused) against mocked responses through the real openstacksdk session; **live unverified**. `tests/unit/test_rest.py`. See [declared REST calls](services/README.md#declared-rest-calls) |
 | Aodh | Unit Tested (project pinned in the query, no actions or rules, history ownership, marker, delete after confirmation, foreign alarm refused) against mocked responses; **live unverified**. 2 resource types, 1 operation. See [alarm](services/alarm.md) |

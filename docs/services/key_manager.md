@@ -47,4 +47,9 @@ one with its JSON Schema.
 
 ## Known limitations
 
+- **Admin credentials can read other projects' secret metadata by ID.** With `enforce_new_defaults`, Barbican's
+  `secret:get` policy allows `role:admin` on any secret, and the response has no owner field, so the server cannot
+  refuse it. Payloads stay out of reach (`secret:decrypt` needs an admin of the secret's own project, and the
+  payload is never requested here). Lists, containers and orders are scoped by Barbican. Use member credentials.
+  Source: Barbican master, `common/policies/secrets.py`, `model/repositories.py`; not checked live.
 - Not live tested. No orders, ACL changes, consumer registration, secret stores or quotas as operations.

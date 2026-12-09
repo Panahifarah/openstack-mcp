@@ -32,6 +32,11 @@ None: this adapter is read-only.
 - Read-only.
 - **No secrets.** Workflow definitions, execution inputs, outputs and parameters, and cron trigger inputs are never
   returned: they often carry credentials passed between tasks. Status and error information is returned.
+- **Project scope.** Mistral returns any project's execution to an admin, by ID and in the list without
+  `all_projects`. Executions carry `project_id` (now also returned); `get_resource` refuses another project's
+  execution and lists drop other projects' rows with a warning. Workflows and cron triggers were already checked the
+  same way. Source: Mistral master, `db/v2/sqlalchemy/api.py` `_get_db_object_by_id`, `utils/rest_utils.py`
+  `get_all`; not checked against a live Mistral.
 
 ## Known limitations
 

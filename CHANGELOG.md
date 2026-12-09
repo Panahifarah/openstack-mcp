@@ -58,6 +58,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- **Security fix (Mistral):** with an admin credential, executions of other projects could be read by ID and were
+  listed (Mistral skips its project filter for admins). openstacksdk drops the execution's `project_id`; it is now
+  kept, returned and checked.
+- Documented: Barbican returns other projects' secret metadata (never the payload) to an admin credential by ID,
+  with no owner field the server could check.
 - **Security fix (lists):** generic lists now drop rows owned by other projects, with a warning, for every resource
   type with an owner attribute, matching what single gets already refused. Covers APIs that list every project to
   an admin credential.

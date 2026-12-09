@@ -84,9 +84,10 @@
   owner field. Single gets refuse other projects' resources, and generic lists drop their rows with a warning, for
   every resource type that declares an owner attribute. With an admin credential, a service that returns other
   projects' resources is kept in scope only if its adapter finds owner data: Heat (`OS::project_id`, list
-  `project`) and Trove (`tenant_id`) needed service-specific sources. Not yet reviewed for admin scoping: Barbican,
-  Zaqar, Mistral executions, Masakari. Prefer member credentials; an admin credential widens what a missed check
-  can reach.
+  `project`), Trove (`tenant_id`) and Mistral executions (`project_id`) needed service-specific sources. Known
+  gap: Barbican returns any secret's metadata (not payload) to an admin by ID with no owner field to check. Zaqar is
+  pinned by openstacksdk's `X-PROJECT-ID` header (the token's project); Masakari records have no project owner.
+  Prefer member credentials; an admin credential widens what a missed check can reach.
 - Rate limits are per process: several server processes against one cloud each allow the full rate.
 - Without elicitation, confirmation depends on the client's approval UX. With it, it depends on the client showing
   the question to a human rather than answering it automatically.
