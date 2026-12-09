@@ -58,6 +58,8 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- Tests for Neutron ownership checks: ports on foreign networks, gateway changes re-checked at execution, foreign
+  floating IPs and ports. No behaviour change.
 - Claude Desktop bundle definition (`mcpb/manifest.json`, `scripts/release/build_mcpb.sh`): MCPB 0.4 `uv` server
   that takes the user's `clouds.yaml` and cloud name, read-only by default. Not packed or published yet.
 - Container image (`Dockerfile`, `.dockerignore`): uv multi-stage build, digest-pinned Python 3.13 trixie bases,
