@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `5389826` plus the uncommitted Phase 5/6 working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `c2c3520` plus the uncommitted Phase 6 (rate limits) working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -11,7 +11,7 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **399/399 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **405/405 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
 | Line + branch coverage | 80% (lowest: Neutron 61%, Cinder 64%, Heat 64%, Octavia 68%: many operations have no own test yet) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack (DevStack or other) | **Not run.** The DevStack job and 7 live tests exist but have never executed | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
@@ -42,7 +42,7 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 | OAuth 2.1 resource-server mode for HTTP | Planned | Phase 6 |
 | Resources and prompts | Planned | Phase 3–6 |
 | Long-running operation polling (`wait=true`) | Unit Tested (Nova) | `test_wait_polls_until_target_state`. Bounded by `wait_timeout_seconds` and the call deadline. No MCP progress notifications yet |
-| Rate limiting | Planned | Phase 6 |
+| Rate limiting | Unit Tested | `tests/unit/test_ratelimit.py`: 60-second sliding windows for all calls (process-wide) and executed writes (per cloud); refused before OpenStack, before asking the human and without spending the confirmation token; previews and dry runs are not writes. Per process only: several server processes each count separately |
 
 ## API specs (Phase 5)
 

@@ -13,6 +13,7 @@
 |---|---|---|
 | Model → server (tool arguments) | Prompt-injected or hallucinated destructive call | Read-only default; risk tiers; tools above policy not registered; HIGH needs preview + token (+ elicitation where supported); no bulk-by-substring operations; strict schemas with enums |
 | Model → server | Scope escape (other project, cloud or region; resource ID from another project) | Scope enums from allowlists; explicit scope echoed in every result; ownership check on project-owned resources; post-auth `current_project_id` check; separate `Connection` per scope |
+| Model → server | Runaway loop: many calls or writes in a short time | Sliding one-minute limits on tool calls (process-wide) and executed writes (per cloud), checked before OpenStack, before elicitation and before the confirmation token is spent; configurable, `0` disables |
 | Model → server | Server-side request forgery, arbitrary URLs, shell | No URL, path or shell parameters anywhere; declared REST operations only; URL-import parameters (Glance web-download) are HIGH risk and disabled unless the profile allows them |
 | Server → model (results) | Secret disclosure | Output **field allowlists** (never denylists); secret-bearing fields never modelled; Barbican payloads, private keys and admin passwords never returned; size cap |
 | Server → logs | Credential leakage | Logs go to stderr only; SDK and keystoneauth loggers capped at WARNING with a redaction filter (tokens, `X-Auth-Token`, `password`, `secret`, `application_credential_secret`); config errors never echo values |
@@ -76,6 +77,7 @@
 
 - A model given write access can still do harm within policy. Keep `max_risk` low and use least-privilege Keystone roles.
 - Sanitized OpenStack fault messages may reveal internal hostnames.
+- Rate limits are per process: several server processes against one cloud each allow the full rate.
 - Without elicitation, confirmation depends on the client's approval UX. With it, it depends on the client showing
   the question to a human rather than answering it automatically.
 - openstacksdk thread-safety of a shared `Connection` is not documented upstream. It is mitigated by per-scope concurrency limits.

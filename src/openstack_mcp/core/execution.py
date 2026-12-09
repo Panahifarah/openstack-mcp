@@ -24,6 +24,7 @@ from pydantic import BaseModel, ValidationError
 from openstack_mcp.config.settings import Settings
 from openstack_mcp.core.connection import ConnectionManager
 from openstack_mcp.core.errors import ErrorCategory, ToolError, normalize_exception
+from openstack_mcp.core.ratelimit import RateLimiter
 from openstack_mcp.core.scope import ExecutionScope, ScopeView, resolve_scope
 from openstack_mcp.security.audit import AuditLog
 from openstack_mcp.security.confirmation import EXCLUDED_ARGS, ConfirmationManager
@@ -158,6 +159,7 @@ class Executor:
         self.confirmations = confirmations
         self.audit = audit
         self._limiter = anyio.CapacityLimiter(settings.limits.worker_threads)
+        self.rate = RateLimiter()
 
     async def call(
         self,
@@ -175,7 +177,9 @@ class Executor:
         scope: ExecutionScope | None = None
         ctx: ExecutionContext | None = None
         risk = spec.risk
+        limits = self.settings.limits
         try:
+            self.rate.acquire("calls", limits.max_calls_per_minute, "tool calls")
             args = self._validate(spec, raw)
             risk = spec.call_risk(args)
             if spec.uses_cloud:
@@ -193,13 +197,20 @@ class Executor:
             dry_run = bool(getattr(args, "dry_run", False))
             token = getattr(args, "confirmation_token", None)
 
+            needs_preview = risk > Risk.READ and (dry_run or (risk == Risk.HIGH and token is None))
+            writes = ("writes", _require(scope).cloud) if risk > Risk.READ else None
+            if writes and not needs_preview:
+                # Refuse before asking the human or spending the token; count after approval,
+                # so a call that first returns a question (2026-07-28) counts once.
+                self.rate.check(writes, limits.max_writes_per_minute, "write calls")
+
             approval_notes: list[str] = []
             if risk == Risk.HIGH and token is not None and not dry_run:
                 approval_notes = await self._approve(
                     spec, risk, canonical, _require(scope), token, approver
                 )
-
-            needs_preview = risk > Risk.READ and (dry_run or (risk == Risk.HIGH and token is None))
+            if writes and not needs_preview:
+                self.rate.acquire(writes, limits.max_writes_per_minute, "write calls")
 
             ctx, result = await self._run(spec, args, scope, risk=risk, preview=needs_preview)
             ctx.warnings.extend(approval_notes)

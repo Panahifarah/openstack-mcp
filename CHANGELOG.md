@@ -58,6 +58,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- Rate limits as a safety net against runaway loops: tool calls per minute (default 600, process-wide) and executed
+  writes per minute per cloud (default 30). Refused calls fail with `rate_limited` and a retry time, before anything
+  reaches OpenStack, before the human is asked and without spending the confirmation token.
 - Human approval of confirmed HIGH-risk calls through MCP elicitation (ADR-009): `elicitation/create` on handshake
   protocols, `InputRequiredResult` on `2026-07-28`. A refusal returns the new `confirmation_declined` error and spends
   the token. Clients without elicitation get the previous behaviour plus a warning, unless the profile sets

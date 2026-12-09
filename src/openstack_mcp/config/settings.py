@@ -173,6 +173,9 @@ class LimitSettings(_Frozen):
     worker_threads: Annotated[int, Field(ge=1, le=64)] = 8
     per_scope_concurrency: Annotated[int, Field(ge=1, le=32)] = 4
     wait_timeout_seconds: Annotated[float, Field(gt=0, le=3600)] = 600.0
+    # Safety nets against runaway loops; 0 disables. Writes are executed LOW+ calls per cloud.
+    max_calls_per_minute: Annotated[int, Field(ge=0, le=100_000)] = 600
+    max_writes_per_minute: Annotated[int, Field(ge=0, le=10_000)] = 30
 
     @model_validator(mode="after")
     def _limits(self) -> Self:

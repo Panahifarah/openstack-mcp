@@ -41,6 +41,8 @@ plugin works: password, `v3applicationcredential`, `v3token` and others.
 | `OPENSTACK_MCP_MAX_RESPONSE_BYTES` | Results above this size fail with `response_too_large` | `524288` |
 | `OPENSTACK_MCP_CALL_TIMEOUT_SECONDS` | Deadline per tool call | `120` |
 | `OPENSTACK_MCP_WORKER_THREADS`, `_PER_SCOPE_CONCURRENCY` | Worker pool size, and concurrent calls per connection | `8`, `4` |
+| `OPENSTACK_MCP_MAX_CALLS_PER_MINUTE` | Tool calls per minute, all tools and clouds together; above it calls fail with `rate_limited`. `0` disables | `600` |
+| `OPENSTACK_MCP_MAX_WRITES_PER_MINUTE` | Executed writes (low risk and above; not previews or dry runs) per minute and cloud. `0` disables | `30` |
 
 ## Several clouds: YAML file
 
