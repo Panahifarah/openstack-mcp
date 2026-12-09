@@ -20,7 +20,7 @@ async def test_execution_scope(fake_cloud: FakeCloud) -> None:
     spec = app.catalog.specs["get_execution_scope"]
     out = await app.executor.call(spec, {})
     assert not out.is_error, out.payload
-    assert out.payload["scope"] == {"cloud": "test", "region": None, "project_id": PROJECT_A}
+    assert out.payload["scope"] == {"cloud": "test", "region": "RegionOne", "project_id": PROJECT_A}
     assert out.payload["data"]["auth"]["roles"] == ["member", "reader"]
     assert "fake-token" not in out.text
 

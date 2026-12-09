@@ -81,7 +81,10 @@ openstacksdk directly, so a failed test does not leave resources behind, and pri
   [`gophercloud/devstack-action`](https://github.com/gophercloud/devstack-action) (pinned to the v0.20 commit) on
   `ubuntu-24.04`, against `stable/2026.1`, `stable/2026.2` and `master`. It runs weekly, on manual dispatch, and on
   pull requests labelled `integration`. DevStack logs and the JUnit report are uploaded as artifacts.
-- **Locally:** run DevStack in a throwaway VM, never on a workstation, since it changes the host substantially. Then
+- **Locally:** run DevStack in a throwaway VM, never on a workstation, since it changes the host substantially. A
+  kolla-ansible all-in-one in a VM works too. Its `clouds.yaml` holds only admin entries: create a project and a
+  member user for the tests, add them as their own entry, and pass the admin entry as
+  `OPENSTACK_MCP_IT_ADMIN_CLOUD`. Tests for services the cloud lacks are skipped. Then
   from a machine that can reach it:
 
   ```sh

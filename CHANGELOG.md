@@ -58,6 +58,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- First live run (partial), against a kolla-ansible 2026.2 all-in-one: 6/7 integration tests pass, 1 skipped (no
+  Cinder). Recorded in `docs/implementation-status.md#live-checks`.
+- Fixed: `get_compute_usage` failed on real Nova (`Invalid datetime string`); timestamps are now sent as naive UTC.
+- Results report the region the connection actually uses instead of `null`, and error results report the
+  authenticated project.
+- Integration tests skip the volume lifecycle, and the cleanup sweep skips Cinder, when the cloud has no block storage.
 - Seeded schema-driven fuzzing of every tool's arguments (`tests/security/test_input_fuzzing.py`).
 - Names and IDs now reject control characters (CR, LF, NUL, ...); they were percent-encoded before, never sent raw.
 - A non-JSON response from an OpenStack service is reported as `unavailable`, not `internal`.

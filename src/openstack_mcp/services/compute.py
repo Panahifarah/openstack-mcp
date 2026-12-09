@@ -7,6 +7,7 @@ removes a server, or changes its network exposure, is HIGH.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -1381,8 +1382,16 @@ class Usage(SdkModel):
     server_count: int | None = None
 
 
+def _naive_utc(value: Any) -> Any:
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
 def project_usage(ctx: ExecutionContext, project_id: str, start: Any, end: Any) -> Usage:
-    usage = ctx.conn.compute.get_usage(project_id, start=start, end=end)
+    # Nova parses only offset-free timestamps ("Invalid datetime string" otherwise), and the
+    # SDK sends isoformat(): pass naive UTC.
+    usage = ctx.conn.compute.get_usage(project_id, start=_naive_utc(start), end=_naive_utc(end))
     model: Usage = Usage.from_sdk(usage)
     model.server_count = len(getattr(usage, "server_usages", None) or [])
     model.project_id = project_id

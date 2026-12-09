@@ -87,9 +87,13 @@ class ExecutionContext:
     def scope_view(self) -> ScopeView | None:
         if self.scope is None:
             return None
+        region = self.scope.region
+        if region is None and self._conn is not None:
+            # The region the connection actually uses (from clouds.yaml), not "unspecified".
+            region = getattr(getattr(self._conn, "config", None), "region_name", None) or None
         return ScopeView(
             cloud=self.scope.cloud,
-            region=self.scope.region,
+            region=region,
             project_id=self._project_id or self.scope.project_id,
         )
 
@@ -269,7 +273,10 @@ class Executor:
                 error,
             )
             payload = {"error": error.to_dict()}
-            if scope is not None:
+            view = ctx.scope_view() if ctx is not None else None
+            if view is not None:
+                payload["scope"] = view.model_dump()
+            elif scope is not None:
                 payload["scope"] = {
                     "cloud": scope.cloud,
                     "region": scope.region,

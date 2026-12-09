@@ -1,20 +1,57 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `10ef052` plus the uncommitted Phase 6 (fuzzing) working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `fcbc9da` plus the uncommitted Phase 7 (first live run) working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
 **Unit Tested** means tested against mocks or a fake catalog only. **Integration Tested** needs a real OpenStack, such as
-DevStack. **Verified** needs a dated live record. Nothing below has been integration tested or verified yet.
+DevStack. **Verified** needs a dated live record. The only live record so far is the partial one in
+[live checks](#live-checks); everything not named there is still live unverified.
 
 ## Test evidence
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **489/489 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **490/490 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
 | Line + branch coverage | 80% (lowest: Neutron 61%, Cinder 64%, Heat 64%, Octavia 68%: many operations have no own test yet) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
-| Live OpenStack (DevStack or other) | **Not run.** The DevStack job and 7 live tests exist but have never executed | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
+| Live OpenStack | **Partial, 2026-12-09:** 6/7 passed, 1 skipped (no Cinder in the cloud) on a kolla-ansible 2026.2 all-in-one; the CI DevStack matrix has never run. See [live checks](#live-checks) | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
+
+## Live checks
+
+**2026-12-09, partial.** Source: commit `fcbc9da` plus the working tree of this change (the fixes below), run from
+the workstation with `tests/integration`.
+
+- **Cloud:** kolla-ansible all-in-one, OpenStack **2026.2**, Rocky Linux 10.2 base images, one compute host, plain
+  HTTP (`OPENSTACK_MCP_IT_ALLOW_INSECURE=true`). Catalog: Keystone, Nova, Neutron, Glance, Placement. No Cinder,
+  Heat, Octavia or any other service, so their tools were only seen answering `unsupported`.
+- **Credentials:** a member user in a project created for the run; the kolla admin credential only to set that
+  up and for the admin-listing check. Nothing outside that project was changed.
+- **Result:** 6/7 passed, 1 skipped (volume lifecycle: no block-storage service). A first run on `fcbc9da` itself
+  had 5 passed, 2 failed, 1 error: the `get_compute_usage` bug below, and two harness defects (the volume test and
+  the cleanup sweep assumed Cinder).
+- **Read tools, member credential** (37 argument-free tools, unique): 19 answered without error, 4 `forbidden`
+  (`list_projects`, `list_users`, `list_role_assignments`, `list_resource_providers`: admin-only by policy),
+  14 `unsupported` (service not deployed). Answering without error includes empty lists.
+- **`list_resources`, member credential** (78 resource types): 17 without error, 15 `forbidden` (admin-only
+  Keystone, Nova and Placement types), 46 `unsupported`.
+- **Write paths exercised and confirmed by final state:** `create_network`, `network.subnet.create`,
+  `network.router.create`, `network.router.add_interface`, the `network.router.remove_interface` preview and
+  execution, `network.router.delete`, `network.subnet.delete`, `network.network.delete` (then `get_network` is
+  `not_found`); `network.security_group.create`, `create_security_group_rule` and `delete_security_group_rule`
+  through the token, `network.security_group.delete`; `create_server` with `wait=true` on CirrOS and `m1.tiny`,
+  `server_action` stop (confirmed) and start, `get_server_console_output`, `delete_server` preview and confirmed
+  execution with `wait=true`; one confirmation token refused on second use.
+- **Admin listings:** with the admin credential, port, security group and router listings contained only the
+  call's project.
+- **Cleanup:** the sweep reported nothing left; an admin listing of the test project afterwards showed no
+  servers, networks, routers, ports or floating IPs, only the project's automatic `default` security group.
+- **Found and fixed:** `get_compute_usage` failed with Nova's `400 Invalid datetime string`, because openstacksdk
+  sends `isoformat()` of an aware datetime (`+00:00`), which `os-simple-tenant-usage` rejects; it now sends naive
+  UTC. Results now echo the region the connection actually uses (from `clouds.yaml`) instead of `null`, and error
+  results echo the authenticated project like successful ones.
+- **Not covered:** Cinder and every extended service; any other release; the MCP transport (calls went through
+  the executor directly); any real MCP client.
 
 ## Foundation (Phase 2)
 
@@ -100,12 +137,12 @@ reads and operations reports `supported`, Placement (reads only) `partial`, and 
 
 | Service | Status |
 |---|---|
-| Keystone | Unit Tested against mocked responses; **live unverified**. 11 resource types, 17 operations. See [identity](services/identity.md) |
-| Nova | Unit Tested against mocked responses; **live unverified**. 12 resource types, 33 operations. See [compute](services/compute.md) |
-| Neutron | Unit Tested against mocked responses; **live unverified**. 9 resource types, 20 operations. Listings pinned to the project. See [network](services/network.md) |
-| Glance | Unit Tested against mocked responses; **live unverified**. 1 resource type, 7 operations. Foreign private images filtered. See [image](services/image.md) |
+| Keystone | Unit Tested against mocked responses; **live partial** (2026-12-09: argument-free reads and scope only, member credential). 11 resource types, 17 operations. See [identity](services/identity.md) |
+| Nova | Unit Tested against mocked responses; **live partial** (2026-12-09: server create, stop, start, console output, delete; usage, quotas, flavors, keypairs). 12 resource types, 33 operations. See [compute](services/compute.md) |
+| Neutron | Unit Tested against mocked responses; **live partial** (2026-12-09: network, subnet, router, interface, security group and rule lifecycles). 9 resource types, 20 operations. Listings pinned to the project. See [network](services/network.md) |
+| Glance | Unit Tested against mocked responses; **live partial** (2026-12-09: image listing only). 1 resource type, 7 operations. Foreign private images filtered. See [image](services/image.md) |
 | Cinder | Unit Tested against mocked responses; **live unverified**. 4 resource types, 10 operations. See [block storage](services/block_storage.md) |
-| Placement | Unit Tested (usage listing only) against mocked responses; **live unverified**. 5 resource types, read-only. See [placement](services/placement.md) |
+| Placement | Unit Tested (usage listing only) against mocked responses; **live partial** (2026-12-09: listings `forbidden` for a member, as expected; nothing else checked). 5 resource types, read-only. See [placement](services/placement.md) |
 | Octavia | Unit Tested (list pinning, delete preview, ownership, VIP network check, CIDR validation) against mocked responses; **live unverified**. 5 resource types, 10 operations. See [load balancer](services/load_balancer.md) |
 | Designate | Unit Tested (zone boundary, update preview, foreign zone) against mocked responses; **live unverified**. 2 resource types, 5 operations. See [DNS](services/dns.md) |
 | Heat | Unit Tested (no parameters or outputs returned, template screening, create preview) against mocked responses; **live unverified**. 3 resource types, 5 operations. See [orchestration](services/orchestration.md) |

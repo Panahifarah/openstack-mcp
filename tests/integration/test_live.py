@@ -106,6 +106,9 @@ async def test_security_group_rule_lifecycle(client: Client) -> None:
 
 
 async def test_volume_lifecycle(client: Client) -> None:
+    probe = await client.raw("list_volumes", {"limit": 1})
+    if probe.get("error", {}).get("category") == "unsupported":
+        pytest.skip("no block-storage service in this cloud's catalog")
     created = await client.ok("create_volume", {"size": 1, "name": name("vol"), "wait": True})
     vol = created["data"]
     assert vol["final"] is True, created

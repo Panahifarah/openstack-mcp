@@ -32,7 +32,9 @@ class ScopeView(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     cloud: str = Field(description="Cloud profile name.")
-    region: str | None = Field(description="Region, or null for the cloud's only region.")
+    region: str | None = Field(
+        description="Region the call used (from the profile or clouds.yaml); null if none is named."
+    )
     project_id: str | None = Field(description="Project the call ran in.")
 
 

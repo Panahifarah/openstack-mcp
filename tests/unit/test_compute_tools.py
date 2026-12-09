@@ -301,3 +301,28 @@ async def test_wait_polls_until_target_state(fake_cloud: FakeCloud, monkeypatch:
     assert out.payload["status"] == "completed"
     assert out.payload["data"]["state"] == "ACTIVE"
     assert out.payload["data"]["final"] is True
+
+
+async def test_usage_sends_offset_free_utc_timestamps(fake_cloud: FakeCloud) -> None:
+    """Nova rejects ``+00:00`` ("Invalid datetime string"); found against a live 2026.2 cloud."""
+    import re
+    from urllib.parse import parse_qs, urlsplit
+
+    app = app_for(fake_cloud)
+    fake_cloud.mocker.get(
+        re.compile(rf"{NOVA}/os-simple-tenant-usage/{PROJECT_A}.*"),
+        json={"tenant_usage": {"tenant_id": PROJECT_A, "total_vcpus_usage": 1.5}},
+    )
+    out = await call(
+        app,
+        "get_compute_usage",
+        {"start": "2026-11-01T02:00:00+02:00", "end": "2026-11-02T00:00:00Z"},
+    )
+    assert not out.is_error, out.payload
+    query = parse_qs(urlsplit(fake_cloud.mocker.request_history[-1].url).query)
+    assert query["start"] == ["2026-11-01T00:00:00"]  # converted to UTC, offset dropped
+    assert query["end"] == ["2026-11-02T00:00:00"]
+    default = await call(app, "get_compute_usage", {})
+    assert not default.is_error, default.payload
+    stamp = parse_qs(urlsplit(fake_cloud.mocker.request_history[-1].url).query)["start"][0]
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?", stamp), stamp

@@ -144,12 +144,12 @@ def _sweep() -> Iterator[None]:
         if mine(sg):
             left.append(f"security group {sg.id}")
             conn.network.delete_security_group(sg)
-    for snap in conn.block_storage.snapshots():
+    for snap in conn.block_storage.snapshots() if conn.has_service("block-storage") else []:
         if mine(snap):
             left.append(f"snapshot {snap.id}")
             conn.block_storage.delete_snapshot(snap.id)
             conn.block_storage.wait_for_delete(snap, wait=300)
-    for vol in conn.block_storage.volumes():
+    for vol in conn.block_storage.volumes() if conn.has_service("block-storage") else []:
         if mine(vol):
             left.append(f"volume {vol.id}")
             conn.block_storage.delete_volume(vol.id)
