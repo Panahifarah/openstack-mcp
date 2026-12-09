@@ -14,9 +14,11 @@ from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
+from openstack import exceptions as sdk_exc
+from openstack.image.v2.image import Image as SdkImage
 from pydantic import Field, field_validator
 
-from openstack_mcp.core.errors import ErrorCategory, ToolError
+from openstack_mcp.core.errors import ErrorCategory, ToolError, normalize_exception
 from openstack_mcp.security.policy import Risk
 from openstack_mcp.services.base import (
     REGISTRY,
@@ -207,29 +209,54 @@ class ImportArgs(Args):
         return value
 
 
+def _discard_queued(ctx: ExecutionContext, image_id: str, cause: Exception) -> None:
+    """Remove the image record of a rejected import; name it if that fails too."""
+    try:
+        ctx.glance.delete_image(image_id, ignore_missing=True)
+    except Exception as cleanup:  # noqa: BLE001 - reported with the import error below
+        error = normalize_exception(cause)
+        raise ToolError(
+            error.category,
+            f"{error.message} The queued image {image_id} created for the import could not "
+            "be removed; delete it.",
+            status_code=error.status_code,
+            details={"image_id": image_id, "cleanup_error": type(cleanup).__name__},
+        ) from cause
+
+
 def _import(ctx: ExecutionContext, p: ImportArgs) -> ActionResult:
     if not ctx.profile.policy.allow_url_import:
         raise ToolError(
             ErrorCategory.POLICY_DENIED,
             "URL import is disabled for this cloud (policy.allow_url_import).",
         )
-    meta: dict[str, Any] = {}
-    if p.min_disk is not None:
-        meta["min_disk"] = p.min_disk
-    if p.min_ram is not None:
-        meta["min_ram"] = p.min_ram
-    image = ctx.glance.create_image(
-        p.name,
+    # Checked before anything is created: openstacksdk's create_image(use_import=True) creates
+    # the image record first and then raises, without removing it, when the method is missing.
+    offered = (ctx.glance.get_import_info().import_methods or {}).get("value") or []
+    if "web-download" not in offered:
+        raise ToolError(
+            ErrorCategory.UNSUPPORTED,
+            "This cloud's Glance does not offer the web-download import method.",
+            details={"import_methods": list(offered)},
+        )
+    attrs: dict[str, Any] = {
+        k: v for k, v in (("min_disk", p.min_disk), ("min_ram", p.min_ram)) if v is not None
+    }
+    image = ctx.glance._create(
+        SdkImage,
+        name=p.name,
         disk_format=p.disk_format,
         container_format=p.container_format,
-        use_import=True,
-        import_method="web-download",
-        uri=p.url,
-        meta=meta or None,
-        wait=False,
-        allow_duplicates=True,
+        **attrs,
     )
     ctx.targets.append(image.id)
+    try:
+        # import_image returns the raw response and does not raise on an HTTP error.
+        response = ctx.glance.import_image(image, method="web-download", uri=p.url)
+        sdk_exc.raise_from_response(response)
+    except Exception as exc:
+        _discard_queued(ctx, image.id, exc)
+        raise
     ctx.accepted()
     return ActionResult(
         operation="image.image.import_from_url",

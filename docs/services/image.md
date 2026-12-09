@@ -46,11 +46,16 @@ Run with `execute_service_operation` (`operation` = the key below, `params` = th
 - **URL import** (`import_from_url`, web-download) lets Glance fetch a URL from inside the cloud. It is refused
   with `policy_denied` unless the cloud profile sets `policy.allow_url_import`
   (`OPENSTACK_MCP_ALLOW_URL_IMPORT=true`). Even then only `https` URLs without credentials are accepted. Glance's
-  own web-download allowlist still applies.
-- Making an image public, deactivating it, and deleting it are HIGH. Their previews count the project's servers
-  that were booted from the image.
+  own web-download allowlist still applies. The server first reads `/v2/info/import`: a cloud that does not offer
+  `web-download` gets `unsupported` and no image is created. If Glance rejects the import request, the queued image
+  record is deleted again; if that deletion fails, the error names the image to delete. An accepted import is
+  `accepted`, not final: poll `get_image` until it is `active`.
+- Changing visibility, deactivating and deleting are HIGH. Their previews state the visibility and status, warn
+  when the image is protected, and count the project's servers that were booted from the image. Every operation
+  refuses an image owned by another project, public ones included.
 
 ## Known limitations
 
-- Not live tested. Image upload from local data, image members (sharing), and multi-store operations are not
+- Live tested only for image listing (2026-12-09); the operations, URL import included, are unit tested against
+  mocked responses. Image upload from local data, image members (sharing), and multi-store operations are not
   implemented.

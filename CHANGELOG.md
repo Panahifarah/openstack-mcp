@@ -75,6 +75,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   are dropped from lists. Member credentials were never affected (Heat scopes them).
 - Error results raised by a tool's handler now report the authenticated project; an earlier entry claimed this for
   all errors, but it held only for errors outside the handler.
+- Tests for Glance operations: private-filter pinning, delete preview (protection, servers booted from the image),
+  ownership of public images of other projects, update fields, visibility, protection, (de)activation and URL import.
+  Coverage: Glance 69% -> 99%, total 85% -> 86%.
 - Tests for Octavia and Cinder operations: waiting (to ACTIVE/available, `ERROR`/`error` as `conflict`, until
   gone), ownership of members, pool parents, volume sources and restore targets (at preview and at execution),
   previews. No behaviour change. Coverage: Octavia 69% -> 82%, Cinder 72% -> 86%, total 83% -> 85%.
@@ -132,6 +135,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   Image calls go through `ctx.keystone` and `ctx.glance`, which require API v3 and v2.
 
 ### Fixed
+- `image.image.import_from_url` reported a rejected import as accepted: openstacksdk's `import_image` returns the
+  raw response and does not raise on an HTTP error, and its `create_image` does not check it. The import response is
+  now checked; on failure the queued image record is deleted, and if that fails too the error names it.
+- `image.image.import_from_url` on a cloud without the web-download method left an orphaned queued image and
+  returned `internal`: openstacksdk creates the record before checking the method. Glance's `/v2/info/import` is now
+  checked first, and the result is `unsupported` with the offered methods; nothing is created.
 - `network.router.add_interface` and `remove_interface` passed `subnet_id=` to openstacksdk, which takes `subnet=`;
   every call failed with a `TypeError`. Found by the new type checking.
 - A service missing from the catalog was reported as `not_configured` ("credentials are missing or incomplete")
