@@ -96,7 +96,8 @@ Read-only is the default. To allow writes, set **both** `OPENSTACK_MCP_READ_ONLY
 
 ## Client integration
 
-None of these clients has been tested live with this server yet.
+Claude Code 2.1.340 has been checked live, headless and read-only only (2026-12-09, see
+[live checks](docs/implementation-status.md#live-checks)); Claude Desktop and VS Code have not.
 
 **Claude Code** (stdio):
 

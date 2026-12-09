@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `c07b866` plus the uncommitted Phase 7 (MCP transports live) working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `aaea1bb` plus the uncommitted Phase 7 (Claude Code check) working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -19,6 +19,18 @@ DevStack. **Verified** needs a dated live record. The only live record so far is
 
 ## Live checks
 
+**2026-12-09, partial, client application: Claude Code 2.1.340.** Source: commit `aaea1bb`. Same cloud and member
+credential. One headless run (`claude -p`, stream-json) with the server loaded for that run only
+(`--mcp-config`, `--strict-mcp-config`) over stdio, `OPENSTACK_MCP_READ_ONLY=true`, and only five tools allowed.
+
+- The server connected; Claude Code listed 54 of its tools, the same 54 the server registers read-only, so every
+  read-only tool schema was accepted.
+- `get_execution_scope`, `list_servers`, `list_networks`, `list_images` and `get_compute_usage` each ran without
+  error, and the model's summary matched the cloud (project `osmcp-it`, region `RegionOne`, the CirrOS image, usage
+  of the servers earlier test runs created and deleted).
+- **Not covered:** write tools and their schemas at higher risk levels (76 tools); the elicitation prompt in
+  interactive Claude Code; Claude Desktop; VS Code.
+
 **2026-12-09, partial, second run (MCP transports).** Source: commit `c07b866` plus the working tree of this change,
 same cloud and credentials as the first run below. `tests/integration`, all 13 tests: **12/13 passed, 1 skipped**
 (volume lifecycle, no Cinder); the 7 tests of the first run passed again.
@@ -35,7 +47,7 @@ same cloud and credentials as the first run below. `tests/integration`, all 13 t
   conftest twice, as two modules with different random prefixes); earlier runs were clean only because each test
   cleans up after itself. Two security groups left by the `require_elicitation` case were deleted by hand. After
   the fix the sweep removed that case's group, and an admin listing of the test project showed only `default`.
-- **Not covered:** any MCP client application (Claude Code, Claude Desktop, VS Code); the SDK's client is not one.
+- **Not covered:** any MCP client application in that run; the SDK's client is not one (see the Claude Code run above).
 
 **2026-12-09, partial, first run.** Source: commit `fcbc9da` plus the working tree of that change (the fixes below),
 run from the workstation with `tests/integration`.
