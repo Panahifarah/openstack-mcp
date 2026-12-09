@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-09. Source: commit `0e3764b` plus the uncommitted Phase 3 (part 2) and integration-job working tree. Python 3.13.5,
+Last updated: 2026-12-09. Source: commit `51e11e4` plus the uncommitted Phase 4 (part 1) working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -11,9 +11,9 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder and Placement responses via requests-mock; in-process and subprocess MCP clients) | **135/135 (100%)**, plus 7 integration tests skipped because no cloud was configured. 134/134 earlier on Python 3.12 and 3.14; not repeated for this tree | `uv run pytest` |
-| Line + branch coverage | 79% (Neutron adapter 61%, Cinder 64%: many operations have no own test yet) | `uv run pytest --cov` |
-| Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (37 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat and Swift responses via requests-mock; in-process and subprocess MCP clients) | **161/161 (100%)**, plus 7 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Line + branch coverage | 77% (lowest: Neutron 61%, Cinder 64%, Heat 64%, Octavia 68%: many operations have no own test yet) | `uv run pytest --cov` |
+| Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (42 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack (DevStack or other) | **Not run.** The DevStack job and 7 live tests exist but have never executed | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
 
 ## Foundation (Phase 2)
@@ -73,12 +73,15 @@ DevStack. **Verified** needs a dated live record. Nothing below has been integra
 | `delete_volume` | high | Unit Tested: preview with attachments and snapshots, token, request sent |
 | `create_volume`, `extend_volume` | medium | Argument checks Unit Tested; request bodies **not yet tested** |
 | `create_network`, `create_floating_ip`, `disassociate_floating_ip`, `delete_security_group_rule`, `delete_image`, `create_volume_snapshot`, `attach_volume`, `detach_volume` | per tool | Implemented; **no own tests yet** |
+| `list_load_balancers`, `list_dns_recordsets`, `get_stack`, `list_objects` | read | Unit Tested (project pinning, foreign zone refused, no stack parameters or outputs, metadata only) |
+| `get_load_balancer`, `list_dns_zones`, `list_stacks`, `list_stack_events`, `list_containers` | read | Implemented; share the tested list/get code path but have **no own tests** |
+| Octavia, Designate, Heat and Swift operations through `execute_service_operation` | per operation | Tested: `load_balancer.create` and `.delete`, `listener.create` (validation), `recordset.create` and `.update`, `stack.create` (preview), `container.delete`, `object.delete` (validation). Others **no own tests yet** |
 
 ## OpenStack services
 
-`get_service_capabilities` computes support levels from the registry, not from a table. Identity and compute
-report `supported`, because both reads and operations are registered. Every other service reports
-`not_implemented`.
+`get_service_capabilities` computes support levels from the registry, not from a table. A service with registered
+reads and operations reports `supported`, Placement (reads only) `partial`, and every other service
+`not_implemented`. `supported` means the adapter exists, not that it was tested live.
 
 | Service | Status |
 |---|---|
@@ -88,6 +91,10 @@ report `supported`, because both reads and operations are registered. Every othe
 | Glance | Unit Tested against mocked responses; **live unverified**. 1 resource type, 7 operations. Foreign private images filtered. See [image](services/image.md) |
 | Cinder | Unit Tested against mocked responses; **live unverified**. 4 resource types, 10 operations. See [block storage](services/block_storage.md) |
 | Placement | Unit Tested (usage listing only) against mocked responses; **live unverified**. 5 resource types, read-only. See [placement](services/placement.md) |
-| Swift, Octavia, Designate, Heat, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Cyborg, Mistral, Zaqar | Planned (Phase 4, SDK proxies) |
+| Octavia | Unit Tested (list pinning, delete preview, ownership, VIP network check, CIDR validation) against mocked responses; **live unverified**. 5 resource types, 10 operations. See [load balancer](services/load_balancer.md) |
+| Designate | Unit Tested (zone boundary, update preview, foreign zone) against mocked responses; **live unverified**. 2 resource types, 5 operations. See [DNS](services/dns.md) |
+| Heat | Unit Tested (no parameters or outputs returned, template screening, create preview) against mocked responses; **live unverified**. 3 resource types, 5 operations. See [orchestration](services/orchestration.md) |
+| Swift | Unit Tested (name validation, metadata-only listing, delete preview, ACL shown) against mocked responses; **live unverified**. 2 resource types, 3 operations. See [object storage](services/object_store.md) |
+| Barbican, Manila, Ironic, Magnum, Trove, Masakari, Cyborg, Mistral, Zaqar | Planned (Phase 4, SDK proxies) |
 | Aodh, Watcher, CloudKitty, Zun, Tacker, Blazar, Freezer, Adjutant | Planned (Phase 4, declared REST operations) |
 | Senlin, Monasca and other retired projects | Not planned (retired upstream; see the [capability matrix](research/openstack-capability-matrix.md)) |

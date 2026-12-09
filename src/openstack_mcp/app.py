@@ -25,6 +25,7 @@ def all_tool_specs(settings: Settings, max_risk: Risk) -> list[ToolSpec]:
     """Every tool this build offers; ToolCatalog then filters by risk and toolsets."""
     from openstack_mcp.tools.compute import compute_tools
     from openstack_mcp.tools.context import CONTEXT_TOOLS
+    from openstack_mcp.tools.extended import extended_tools
     from openstack_mcp.tools.generic import build_generic_tools
     from openstack_mcp.tools.identity import identity_tools
     from openstack_mcp.tools.services import service_tools
@@ -35,6 +36,7 @@ def all_tool_specs(settings: Settings, max_risk: Risk) -> list[ToolSpec]:
         *identity_tools(max_risk),
         *compute_tools(max_risk),
         *service_tools(settings, max_risk),
+        *extended_tools(),
     ]
 
 

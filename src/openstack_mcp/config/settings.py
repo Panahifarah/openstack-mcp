@@ -42,6 +42,10 @@ KNOWN_TOOLSETS = frozenset(
         "image",
         "block_storage",
         "placement",
+        "load_balancer",
+        "dns",
+        "orchestration",
+        "object_store",
     }
 )
 

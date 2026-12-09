@@ -35,6 +35,10 @@ SERVICE_TOOLSETS: dict[str, str] = {
     "image": "image",
     "block-storage": "block_storage",
     "placement": "placement",
+    "load-balancer": "load_balancer",
+    "dns": "dns",
+    "orchestration": "orchestration",
+    "object-store": "object_store",
 }
 
 

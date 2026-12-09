@@ -37,6 +37,18 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Integration tests against a disposable cloud (`tests/integration/`, opt-in through `OPENSTACK_MCP_IT_CLOUD` and
   `OPENSTACK_MCP_IT_DISPOSABLE=yes`) and a DevStack workflow, weekly and on the `integration` label.
 
+- Load Balancer (Octavia) adapter: 5 resource types and 10 operations. Listings are pinned to the call's project,
+  and `wait` polls the load balancer back to `ACTIVE`.
+- DNS (Designate) adapter: 2 resource types and 5 operations. Record updates and deletions are high risk and preview
+  the current and new records.
+- Orchestration (Heat) adapter: 3 resource types and 5 operations. Parameters, templates and outputs are never
+  returned; stacks are created from screened inline templates only.
+- Object Storage (Swift) adapter: containers and object metadata, 3 operations. Object content is never read and
+  nothing changes ACLs.
+- Read tools `list_load_balancers`, `get_load_balancer`, `list_dns_zones`, `list_dns_recordsets`, `list_stacks`,
+  `get_stack`, `list_stack_events`, `list_containers`, `list_objects`. Writes for these services go through
+  `execute_service_operation`.
+
 ### Changed
 - Tool definitions omit the per-property `title` annotations of the JSON Schemas, to keep tool listings smaller.
 - `ExecutionContext.conn` is typed as openstacksdk's `Connection`, so mypy checks every SDK call. Identity and
@@ -45,3 +57,5 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 ### Fixed
 - `network.router.add_interface` and `remove_interface` passed `subnet_id=` to openstacksdk, which takes `subnet=`;
   every call failed with a `TypeError`. Found by the new type checking.
+- A service missing from the catalog was reported as `not_configured` ("credentials are missing or incomplete")
+  because openstacksdk's `ServiceDisabledException` subclasses `ConfigException`. It is now `unsupported`.

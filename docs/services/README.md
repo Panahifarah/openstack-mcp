@@ -14,6 +14,10 @@ There is one page per implemented service adapter. Each page lists:
 | Image (Glance) | [image.md](image.md) | Unit Tested; live unverified |
 | Block Storage (Cinder) | [block_storage.md](block_storage.md) | Unit Tested; live unverified |
 | Placement | [placement.md](placement.md) | Unit Tested (read-only); live unverified |
+| Load Balancer (Octavia) | [load_balancer.md](load_balancer.md) | Unit Tested; live unverified |
+| DNS (Designate) | [dns.md](dns.md) | Unit Tested; live unverified |
+| Orchestration (Heat) | [orchestration.md](orchestration.md) | Unit Tested; live unverified |
+| Object Storage (Swift) | [object_store.md](object_store.md) | Unit Tested (metadata only); live unverified |
 | Other services | — | Planned (Phase 4) |
 
 At runtime, `get_service_capabilities` reports the same support levels. `list_resource_types` and `list_operations`

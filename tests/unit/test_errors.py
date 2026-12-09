@@ -90,3 +90,14 @@ def test_sanitize_removes_urls_and_tokens() -> None:
 
 def test_sanitize_caps_length() -> None:
     assert len(sanitize("x" * 5000)) == 500
+
+
+def test_service_missing_from_catalog_is_unsupported_not_credentials() -> None:
+    """Regression: ServiceDisabledException subclasses ConfigException and was reported as
+    missing credentials."""
+    err = normalize_exception(
+        sdk_exc.ServiceDisabledException("Service 'dns' is disabled: not in the catalog")
+    )
+    assert err.category is ErrorCategory.UNSUPPORTED
+    assert "catalog" in err.message
+    assert "credentials" not in err.message

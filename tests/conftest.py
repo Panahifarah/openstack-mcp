@@ -31,6 +31,10 @@ SERVICES = {
     "image": "https://glance.example.com",
     "block-storage": f"https://cinder.example.com/v3/{PROJECT_A}",
     "placement": "https://placement.example.com",
+    "load-balancer": "https://octavia.example.com",
+    "dns": "https://designate.example.com",
+    "orchestration": f"https://heat.example.com/v1/{PROJECT_A}",
+    "object-store": f"https://swift.example.com/v1/AUTH_{PROJECT_A}",
 }
 
 

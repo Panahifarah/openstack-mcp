@@ -50,7 +50,8 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md), [design decisions](docs/architectur
 | Generic tools: `list_resource_types`, `list_resources`, `get_resource`, `list_operations`, `execute_service_operation` | Unit Tested (mocked APIs) |
 | [Keystone](docs/services/identity.md) and [Nova](docs/services/compute.md): 23 resource types, 50 operations, dedicated tools such as `list_servers`, `delete_server`, `server_action`, `grant_project_role` | Unit Tested (mocked APIs); live unverified |
 | [Neutron](docs/services/network.md), [Glance](docs/services/image.md), [Cinder](docs/services/block_storage.md), [Placement](docs/services/placement.md) (read-only): 19 resource types, 37 operations, dedicated tools such as `list_networks`, `create_security_group_rule`, `list_volumes`, `delete_volume`, plus `get_resource_quotas` | Unit Tested (mocked APIs); live unverified |
-| Other services (Swift, Octavia, Designate, Heat, Barbican, Manila, Ironic, …) | Planned (Phase 4) |
+| [Octavia](docs/services/load_balancer.md), [Designate](docs/services/dns.md), [Heat](docs/services/orchestration.md), [Swift](docs/services/object_store.md): 12 resource types, 23 operations (through `execute_service_operation`), read tools such as `list_load_balancers`, `list_dns_recordsets`, `list_stacks`, `list_objects` | Unit Tested (mocked APIs); live unverified |
+| Other services (Barbican, Manila, Ironic, Magnum, …) | Planned (Phase 4) |
 | MCP resources and prompts, elicitation-based confirmation, OAuth for HTTP | Planned |
 
 The supported OpenStack services, their API versions and SDK support are listed in the

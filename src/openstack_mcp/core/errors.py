@@ -196,6 +196,12 @@ def normalize_exception(exc: BaseException) -> ToolError:
             "The service is not in this cloud's catalog for the selected region and interface.",
         ),
         (
+            # A ConfigException subclass: must come before the credentials rule below.
+            sdk_exc.ServiceDisabledException,
+            ErrorCategory.UNSUPPORTED,
+            "The service is not in this cloud's catalog for the selected region and interface.",
+        ),
+        (
             (ksa_exc.MissingRequiredOptions, ksa_exc.NoMatchingPlugin, sdk_exc.ConfigException),
             ErrorCategory.NOT_CONFIGURED,
             "OpenStack credentials are missing or incomplete for this cloud profile.",
