@@ -115,7 +115,10 @@ Rules:
   `wait_seconds`) and report `final=True` only when the final state was observed.
 - Never accept or return secrets. If an API returns one (for example, application credential creation), do not
   implement that operation.
-- Operations reached through `services/catalog.py` adapter-only services set `declared_rest=True`.
+- Operations of adapter-only services (`SdkSupport.ADAPTER` in `services/catalog.py`) use declared REST calls
+  (`services/rest.py`: `RestCall`, `request`, `items`, `one`) and set `declared_rest=True`. Declare paths relative
+  to the major version's root and confirm every path, wrapper key and field in the service's api-ref; test filters
+  on the wire, because openstacksdk's query validation does not cover them.
 
 ## 4. Dedicated tools (optional)
 

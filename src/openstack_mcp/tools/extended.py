@@ -8,6 +8,8 @@ listing small; ``list_operations`` describes them.
 from __future__ import annotations
 
 from openstack_mcp.services import accelerator as _cyborg  # noqa: F401  # registers descriptors
+from openstack_mcp.services import alarm as _aodh  # noqa: F401
+from openstack_mcp.services import application_container as _zun  # noqa: F401
 from openstack_mcp.services import baremetal as _ironic  # noqa: F401
 from openstack_mcp.services import container_infra as _magnum  # noqa: F401
 from openstack_mcp.services import database as _trove  # noqa: F401
@@ -18,6 +20,9 @@ from openstack_mcp.services import load_balancer as _octavia  # noqa: F401
 from openstack_mcp.services import message as _zaqar  # noqa: F401
 from openstack_mcp.services import object_store as _swift  # noqa: F401
 from openstack_mcp.services import orchestration as _heat  # noqa: F401
+from openstack_mcp.services import rating as _cloudkitty  # noqa: F401
+from openstack_mcp.services import reservation as _blazar  # noqa: F401
+from openstack_mcp.services import resource_optimization as _watcher  # noqa: F401
 from openstack_mcp.services import shared_file_system as _manila  # noqa: F401
 from openstack_mcp.services import workflow as _mistral  # noqa: F401
 from openstack_mcp.services.base import REGISTRY

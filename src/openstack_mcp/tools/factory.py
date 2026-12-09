@@ -48,6 +48,11 @@ SERVICE_TOOLSETS: dict[str, str] = {
     "accelerator": "accelerator",
     "workflow": "workflow",
     "message": "message",
+    "alarm": "alarm",
+    "resource-optimization": "resource_optimization",
+    "rating": "rating",
+    "application-container": "application_container",
+    "reservation": "reservation",
 }
 
 

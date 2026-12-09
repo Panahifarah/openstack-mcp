@@ -21,6 +21,7 @@ from openstack_mcp.core.execution import ExecutionContext
 from openstack_mcp.core.scope import resolve_scope
 from openstack_mcp.security.policy import Risk
 from openstack_mcp.services.base import REGISTRY
+from openstack_mcp.services.catalog import BY_TYPE, SdkSupport
 from tests.conftest import PROJECT_A, FakeCloud, make_settings
 from tests.unit.test_extended_tools import extended_versions
 from tests.unit.test_service_tools import versions
@@ -79,7 +80,18 @@ def _list(fake_cloud: FakeCloud, key: str, extra: dict[str, Any]) -> None:
         pass
 
 
-@pytest.mark.parametrize("key", _all_resources())
+def _sdk_resources() -> list[str]:
+    """Resources listed through SDK queries. Adapter-only services use declared REST calls; their
+    filters are checked on the wire in tests/unit/test_declared_services.py."""
+    return [
+        k
+        for k in _all_resources()
+        if (info := BY_TYPE.get(REGISTRY.resources[k].service_type)) is None
+        or info.sdk != SdkSupport.ADAPTER
+    ]
+
+
+@pytest.mark.parametrize("key", _sdk_resources())
 def test_every_filter_is_a_known_query_key(fake_cloud: FakeCloud, key: str) -> None:
     try:
         _list(fake_cloud, key, {})
@@ -95,7 +107,7 @@ OWN_LIST = {"placement.trait"}
     "key",
     [
         k
-        for k in _all_resources()
+        for k in _sdk_resources()
         if REGISTRY.resources[k].filters.model_fields and k not in OWN_LIST
     ],
 )

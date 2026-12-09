@@ -44,6 +44,11 @@ SERVICES = {
     "accelerator": "https://cyborg.example.com/v2",
     "workflow": "https://mistral.example.com/v2",
     "message": "https://zaqar.example.com/v2",
+    "alarming": "https://aodh.example.com",
+    "infra-optim": "https://watcher.example.com",
+    "container": "https://zun.example.com/container/v1",
+    "reservation": "https://blazar.example.com/reservation/v1",
+    "rating": "https://cloudkitty.example.com",
 }
 
 

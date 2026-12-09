@@ -55,6 +55,11 @@ KNOWN_TOOLSETS = frozenset(
         "accelerator",
         "workflow",
         "message",
+        "alarm",
+        "resource_optimization",
+        "rating",
+        "application_container",
+        "reservation",
     }
 )
 

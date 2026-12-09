@@ -58,6 +58,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Container Infrastructure (Magnum) adapter: clusters and templates; create, resize and delete clusters.
 - Read tools `list_secrets`, `list_shares`, `list_share_export_locations`, `list_baremetal_nodes`,
   `get_baremetal_node`, `list_coe_clusters`.
+- Declared REST calls for services openstacksdk has no typed resources for: fixed path templates, one-segment
+  percent-encoded values and an explicit major API version per call, sent through the service's SDK proxy.
+- Alarm (Aodh), Resource optimization (Watcher), Rating (CloudKitty), Application container (Zun) and Reservation
+  (Blazar) adapters on declared REST calls: 14 resource types; alarm and lease deletion, action plan cancel, and
+  container start, stop and delete. No webhook URLs, container environments or commands, or trust IDs are returned;
+  listings are pinned or filtered to the call's project. Tacker, Freezer and Adjutant are deferred.
 - Database (Trove), Instance HA (Masakari), Accelerator (Cyborg), Workflow (Mistral) and Messaging (Zaqar)
   adapters, mostly read-only: no database passwords, execution inputs or outputs, message bodies, subscriber
   addresses or notification payloads are returned. Operations: Trove instance deletion and Masakari host

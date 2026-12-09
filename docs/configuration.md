@@ -28,7 +28,8 @@ plugin works: password, `v3applicationcredential`, `v3token` and others.
 |---|---|---|
 | `OPENSTACK_MCP_CONFIG` | Path to a YAML file (see below). Environment variables override its server settings | unset |
 | `OPENSTACK_MCP_TRANSPORT` | `stdio` or `streamable-http` | `stdio` |
-| `OPENSTACK_MCP_TOOLSETS` | Comma-separated toolsets to list: `context`, `generic`, `identity`, `compute`, `network`, `image`, `block_storage`, `placement`, `load_balancer`, `dns`, `orchestration`, `object_store`, `key_manager`, `shared_file_system`, `baremetal`, `container_infra`, `database`, `instance_ha`, `accelerator`, `workflow`, `message`. `context` tools are always listed. The generic tools only reach the resources and operations of the listed service toolsets | all |
+| `OPENSTACK_MCP_TOOLSETS` | Comma-separated toolsets to list: `context`, `generic`, `identity`, `compute`, `network`, `image`, `block_storage`, `placement`, `load_balancer`, `dns`, `orchestration`, `object_store`, `key_manager`, `shared_file_system`, `baremetal`, `container_infra`, `database`, `instance_ha`, `accelerator`, `workflow`, `message`, `alarm`,
+`resource_optimization`, `rating`, `application_container`, `reservation`. `context` tools are always listed. The generic tools only reach the resources and operations of the listed service toolsets | all |
 | `OPENSTACK_MCP_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. Output goes to stderr, and SDK loggers never go below `WARNING` | `WARNING` |
 | `OPENSTACK_MCP_AUDIT_FILE` | Write audit events to this file instead of stderr | stderr |
 | `OPENSTACK_MCP_AUDIT_READS` | Also audit read calls | `false` |
