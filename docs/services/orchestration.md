@@ -44,7 +44,13 @@ one with its JSON Schema.
   flag, so the adapter calls `Stack.fetch` directly.
 - **Templates are inline only.** `stack.create` takes the HOT template as text, at most 512 KiB. It refuses
   `template_url`, resource types that are URLs or template files, and `get_file`, all of which would make Heat read
-  files or fetch URLs. YAML dates such as `heat_template_version: 2021-04-16` stay strings, as in Heat's own parser.
+  files or fetch URLs. It also refuses `OS::Glance::WebImage`, which makes Glance download its `location` (URL import
+  is gated by `policy.allow_url_import` and offered only through `image.image.import_from_url`), and an
+  `OS::Heat::Stack` with a `context`, whose keys create the nested stack in another region (`region_name`), on
+  another cloud (`credential_secret_id`) or without TLS verification (`insecure`). The screen is a deny list of the
+  features documented in Heat's resource type reference; other resources that call URLs, such as Aodh alarm
+  webhooks, are not screened. YAML dates such as `heat_template_version: 2021-04-16` stay strings, as in Heat's own
+  parser.
 - **Previews.** Creating a stack is high risk. Its preview asks Heat to validate the template and lists the resources
   it creates by type. Deleting a stack lists its resources by type.
 - **Waiting.** `stack.create` and `stack.delete` accept `wait` and poll until `*_COMPLETE` or `*_FAILED` (reported as

@@ -277,6 +277,20 @@ def parse_template(text: str) -> dict[str, Any]:
         kind = str((res or {}).get("type", "")) if isinstance(res, dict) else ""
         if "://" in kind or kind.endswith((".yaml", ".yml", ".template")):
             raise ValueError(f"resource {name}: nested template files and URLs are not supported")
+        if kind == "OS::Glance::WebImage":
+            # Glance downloads from its location: the URL import that policy.allow_url_import
+            # gates for image.image.import_from_url.
+            raise ValueError(
+                f"resource {name}: OS::Glance::WebImage is not supported; Glance would fetch its "
+                "URL (use image.image.import_from_url)"
+            )
+        props = res.get("properties") if isinstance(res, dict) else None
+        if kind == "OS::Heat::Stack" and isinstance(props, dict) and props.get("context"):
+            # region_name, credential_secret_id (another cloud) or insecure (no TLS checks).
+            raise ValueError(
+                f"resource {name}: OS::Heat::Stack context is not supported; nested stacks stay "
+                "in the call's region and project"
+            )
 
     def walk(node: Any) -> None:
         if isinstance(node, dict):
