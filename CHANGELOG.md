@@ -78,6 +78,10 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Keystone operations: self-protection by resolved ID, project previews and allowlist, user, project and
   group changes, group membership, role grants for groups and inherited grants, application credential deletion.
   Coverage: Keystone 74% -> 99%.
+- Tests for Neutron operations: network create with tags and delete preview, subnet create (IP version, network
+  owner, gateway, DNS) and delete preview, port delete previews, router create, delete preview, interfaces and
+  gateway clearing, floating IP association previews, disassociation and release, security groups and rules
+  (open-port warning, two remotes, foreign rules). No behaviour change. Coverage: Neutron 74% -> 96%.
 - Tests for Manila operations: snapshot owners, share sources, waiting for create and extend (`error` as
   `conflict`), deletion, administrator export paths, granting and revoking access. Coverage: Manila 74% -> 99%.
 - Tests for Glance operations: private-filter pinning, delete preview (protection, servers booted from the image),
