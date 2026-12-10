@@ -100,6 +100,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Cinder and Swift operations: volume update, extension, delete previews (attachments, snapshots, boot),
   snapshots, backup creation, restore into a new volume and deletion; container listing, creation and deletion,
   object deletion and sizes. No behaviour change. Coverage: Cinder 86% -> 96%, Swift 88% -> 94%.
+- Tests for settings edge cases: project IDs (UUID form, case-insensitive duplicates, at most 100), default region
+  and default cloud must exist, `OS_REGION_NAME` as fallback region, unreadable, invalid, non-mapping and empty config
+  files, bearer-token file errors and precedence over the variable, loopback hosts without a token, HTTP lists and
+  path, limit consistency, and error messages that show neither values nor file paths. No behaviour change.
+  Coverage: settings 85% -> 99%, total 94% -> 95%.
 - Tests for the connection manager, policy engine and audit log: the post-auth project check (not cached on
   failure), one base connection per cloud and region shared by project scopes, `close_all`, named clouds unaffected
   by `OS_*` credential variables (openstacksdk 4.26 also keeps those apart, so this guards the result), the secure
