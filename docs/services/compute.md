@@ -95,6 +95,12 @@ Run with `execute_service_operation` (`operation` = the key below, `params` = th
   With `wait: true` the server polls every 2 seconds, up to the smaller of `wait_timeout_seconds` and
   `call_timeout_seconds` − 5 seconds. A timeout adds a warning; `ERROR` gives a `conflict` error carrying Nova's
   fault message. Lock and unlock are reported final as soon as the change is visible.
+- **Resources from elsewhere.** `create_server` refuses a boot volume, port, server group or security group of
+  another project, and a private network of another project (shared and external networks are allowed), before it
+  sends anything to Nova. `attach_volume` refuses another project's volume, and `add_security_group` another
+  project's group. A security group given by name is looked up in the call's project and must match exactly one
+  group. These checks matter for administrator credentials, which Nova would otherwise let reach other projects.
+  They are unit tested only.
 - **IDs for server writes.** Server operations take the server UUID, never a name, so an ambiguous name cannot
   pick the wrong server.
 - **Pagination.** Servers, flavors, key pairs, hypervisors and server groups support markers. The other listings
@@ -104,7 +110,8 @@ Run with `execute_service_operation` (`operation` = the key below, `params` = th
 
 - Not live tested. Microversion-dependent fields (for example `pinned_availability_zone`) depend on what the cloud
   and openstacksdk negotiate.
-- `add_security_group` / `remove_security_group` pass the given name or ID to Nova's server action unchanged.
+- `add_security_group` / `remove_security_group` pass the given name or ID to Nova's server action unchanged, after
+  the ownership check above for `add_security_group`.
 - `create_server_snapshot` and `attach_volume` return as soon as Nova accepts them; they do not wait.
 - Floating IPs, ports and networks are in the [Network adapter](network.md).
 - No evacuate, force-delete, restore, reset-state, host or aggregate changes yet.

@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-10. Source: commit `5eaf77e` plus the uncommitted Designate, `get_resource` and Swift working tree. Python 3.13.5,
+Last updated: 2026-12-10. Source: commit `b952ef4` plus the uncommitted Nova working tree. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -12,8 +12,8 @@ DevStack. **Verified** needs a dated live record. The only live record so far is
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **640/640 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
-| Line + branch coverage | 90% (lowest service modules: Nova 79%, Magnum and Octavia 82%, Barbican and Heat 83%: some operations have no own test yet; Designate 100%, Glance, Keystone and Manila 99%, Ironic 98%, Neutron 96%, Swift 88%; `__main__` shows 32% because its transports are tested in subprocesses, which coverage does not measure) | `uv run pytest --cov` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **668/668 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Line + branch coverage | 92% (lowest service modules: Magnum and Octavia 82%, Barbican and Heat 83%, Cinder 86%: some operations have no own test yet; Designate 100%, Nova 97%, Glance, Keystone and Manila 99%, Ironic 98%, Neutron 96%, Swift 88%; `__main__` shows 32% because its transports are tested in subprocesses, which coverage does not measure) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack | **Partial, 2026-12-09:** 12/13 passed, 1 skipped (no Cinder in the cloud) on a kolla-ansible 2026.2 all-in-one, executor and real MCP transports; the CI DevStack matrix has never run. See [live checks](#live-checks) | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
 
@@ -181,7 +181,7 @@ reads and operations reports `supported`, Placement (reads only) `partial`, and 
 | Service | Status |
 |---|---|
 | Keystone | Unit Tested against mocked responses; **live partial** (2026-12-09: argument-free reads and scope only, member credential). 11 resource types, 17 operations. The server's own user is recognised by the ID Keystone resolves. See [identity](services/identity.md) |
-| Nova | Unit Tested against mocked responses; **live partial** (2026-12-09: server create, stop, start, console output, delete; usage, quotas, flavors, keypairs). 12 resource types, 33 operations. See [compute](services/compute.md) |
+| Nova | Unit Tested against mocked responses, including the ownership of boot sources, attached volumes and security groups; **live partial** (2026-12-09, before those checks were added: server create, stop, start, console output, delete; usage, quotas, flavors, keypairs). 12 resource types, 33 operations. See [compute](services/compute.md) |
 | Neutron | Unit Tested against mocked responses (including ownership of the network for new ports, of the router for gateway changes re-checked at execution, and of floating IPs and ports for association and allocation; every operation's preview and request body); **live partial** (2026-12-09: network, subnet, router, interface, security group and rule lifecycles). 9 resource types, 20 operations. Listings pinned to the project. See [network](services/network.md) |
 | Glance | Unit Tested against mocked responses; **live partial** (2026-12-09: image listing only). 1 resource type, 7 operations. Foreign private images filtered; URL import checks the offered methods and the import response. See [image](services/image.md) |
 | Cinder | Unit Tested (volumes from foreign snapshots or volumes refused; restore over a foreign volume refused at preview and execution; `wait` for create, extend and delete, `error` as `conflict`; retype; backup delete preview) against mocked responses; **live unverified**. 4 resource types, 10 operations. See [block storage](services/block_storage.md) |

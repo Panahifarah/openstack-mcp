@@ -6,6 +6,7 @@ removes a server, or changes its network exposure, is HIGH.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import UTC
 from typing import TYPE_CHECKING, Any, Literal
@@ -358,6 +359,46 @@ def _owned_server(ctx: ExecutionContext, server_id: str) -> Any:
     server = ctx.conn.compute.get_server(server_id)
     ensure_owned(ctx, server, "project_id", "server")
     return server
+
+
+_UUID = re.compile(r"^[0-9a-fA-F]{8}-?([0-9a-fA-F]{4}-?){3}[0-9a-fA-F]{12}$")
+
+
+def _owned_volume(ctx: ExecutionContext, volume_id: str) -> None:
+    ensure_owned(ctx, ctx.conn.block_storage.get_volume(volume_id), "project_id", "volume")
+
+
+def _owned_security_group(ctx: ExecutionContext, name_or_id: str) -> None:
+    """Nova takes a name or ID; with an admin token either could name another project's group."""
+    if _UUID.match(name_or_id):
+        sg = ctx.conn.network.get_security_group(name_or_id)
+    else:
+        found = list(ctx.conn.network.security_groups(name=name_or_id, project_id=ctx.project_id))
+        if len(found) != 1:
+            raise ToolError(
+                ErrorCategory.NOT_FOUND if not found else ErrorCategory.INVALID_ARGUMENT,
+                f"Security group {name_or_id!r} "
+                + ("is not in this project." if not found else "is ambiguous; give its ID."),
+            )
+        sg = found[0]
+    ensure_owned(ctx, sg, "project_id", "security group")
+
+
+def _check_boot_sources(ctx: ExecutionContext, p: CreateServerArgs) -> None:
+    """Refuse another project's volume, port, private network, group or security group."""
+    if p.boot_volume_id:
+        _owned_volume(ctx, p.boot_volume_id)
+    for network_id in p.network_ids:
+        net = ctx.conn.network.get_network(network_id)
+        if not (net.is_shared or net.is_router_external):
+            ensure_owned(ctx, net, "project_id", "network")
+    for port_id in p.port_ids:
+        ensure_owned(ctx, ctx.conn.network.get_port(port_id), "project_id", "port")
+    if p.server_group_id:
+        group = ctx.conn.compute.get_server_group(p.server_group_id)
+        ensure_owned(ctx, group, "project_id", "server group")
+    for name in p.security_groups:
+        _owned_security_group(ctx, name)
 
 
 REGISTRY.resource(
@@ -942,6 +983,7 @@ class SecurityGroupArgs(ServerRef):
 
 
 def _add_sg(ctx: ExecutionContext, p: SecurityGroupArgs) -> ActionResult:
+    _owned_security_group(ctx, p.security_group)
     ctx.conn.compute.add_security_group_to_server(p.server_id, p.security_group)
     return ActionResult(
         operation="compute.server.add_security_group",
@@ -1006,6 +1048,7 @@ class AttachVolumeArgs(DetachVolumeArgs):
 
 
 def _attach(ctx: ExecutionContext, p: AttachVolumeArgs) -> ActionResult:
+    _owned_volume(ctx, p.volume_id)
     attrs: dict[str, Any] = {}
     if p.device:
         attrs["device"] = p.device
@@ -1121,6 +1164,7 @@ class CreateServerArgs(WaitArgs):
 
 
 def _create_server(ctx: ExecutionContext, p: CreateServerArgs) -> ActionResult:
+    _check_boot_sources(ctx, p)
     attrs: dict[str, Any] = {"name": p.name, "flavor_id": p.flavor_id}
     if p.image_id:
         attrs["image_id"] = p.image_id

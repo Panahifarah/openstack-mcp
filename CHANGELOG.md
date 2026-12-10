@@ -88,6 +88,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Designate operations: zone create and delete (record-set count, foreign zone), record names at and below
   the zone apex, record data validation, the existing-set preview, update and delete requests, and record set reads
   with their zone. Coverage: Designate 77% -> 100%.
+- Tests for Nova operations: boot sources and their owners, volume attachment, security groups, deletion with
+  `wait`, resize, rebuild, rescue, migration, snapshots, metadata, console URLs, key pairs and server groups.
+  Coverage: Nova 79% -> 97%.
 - Tests for Manila operations: snapshot owners, share sources, waiting for create and extend (`error` as
   `conflict`), deletion, administrator export paths, granting and revoking access. Coverage: Manila 74% -> 99%.
 - Tests for Glance operations: private-filter pinning, delete preview (protection, servers booted from the image),
@@ -150,6 +153,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   Image calls go through `ctx.keystone` and `ctx.glance`, which require API v3 and v2.
 
 ### Fixed
+- `compute.server.create` passed its boot volume, ports, networks, server group and security groups to Nova
+  unchecked, and `attach_volume` and `add_security_group` their volume and group. With an administrator
+  credential, another project's port, volume or group could be attached to a server of this project. Each is now
+  checked first: another project's resource is `scope_denied`, except shared and external networks. A security
+  group given by name is looked up in the call's project only.
 - `get_resource` never passed a parent, so it could not read the types that have one (`dns.recordset`,
   `load-balancer.member`, `object-store.object`, `instance-ha.host`). For a record set the request went to the zone
   collection URL with an empty ID. `get_resource` now takes an optional `parent_id`, and like `list_resources`
