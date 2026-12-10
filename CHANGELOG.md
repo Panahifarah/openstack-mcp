@@ -100,6 +100,13 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Cinder and Swift operations: volume update, extension, delete previews (attachments, snapshots, boot),
   snapshots, backup creation, restore into a new volume and deletion; container listing, creation and deletion,
   object deletion and sizes. No behaviour change. Coverage: Cinder 86% -> 96%, Swift 88% -> 94%.
+- Tests for error mapping, log redaction and elicitation approval edges: the rest of the HTTP status table (405, 406
+  and 501 as `unsupported`, 412, 413, 422, 408, 502, other 5xx, unknown codes), quota words counting only for quota
+  statuses, keystoneauth HTTP errors with status and request ID, a malformed log record still redacted, the approval
+  message capped at 600 characters, approval only on `accept` with `approve: true` (a decline that carries
+  `approve: true` is declined), no back channel and URL-only elicitation as `unavailable`, duplicate tool names, and
+  enum restriction of plain and missing schema properties. No behaviour change. Coverage: errors 92% -> 100%,
+  redaction 93% -> 100%, MCP server 93% -> 99%.
 - Tests for the remaining Octavia paths: pool creation on a load balancer or on a listener (the load balancer to
   wait for taken from the pool or, failing that, from the listener), a pool needs a parent, pool reads list their load
   balancer and listener IDs, members without a subnet, VIP address, VIP and CIDR input checks, timeouts reported as
