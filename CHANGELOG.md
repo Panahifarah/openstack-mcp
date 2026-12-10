@@ -91,6 +91,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Nova operations: boot sources and their owners, volume attachment, security groups, deletion with
   `wait`, resize, rebuild, rescue, migration, snapshots, metadata, console URLs, key pairs and server groups.
   Coverage: Nova 79% -> 97%.
+- Tests for Magnum and Octavia operations: cluster create, resize and delete; member subnets, listener default
+  pools, pool parents, VIP subnets, listener and pool deletion previews, health monitor creation and validation.
+  Coverage: Magnum 82% -> 100%, Octavia 82% -> 90%.
 - Tests for Manila operations: snapshot owners, share sources, waiting for create and extend (`error` as
   `conflict`), deletion, administrator export paths, granting and revoking access. Coverage: Manila 74% -> 99%.
 - Tests for Glance operations: private-filter pinning, delete preview (protection, servers booted from the image),
@@ -153,6 +156,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   Image calls go through `ctx.keystone` and `ctx.glance`, which require API v3 and v2.
 
 ### Fixed
+- Octavia operations passed some referenced resources on unchecked: a member's `subnet_id`, a listener's
+  `default_pool_id`, a pool's `loadbalancer_id` when `listener_id` was also given, and a load balancer's
+  `vip_network_id` when `vip_subnet_id` was also given. With an administrator credential, a member could put the
+  load balancer on another project's private subnet. Each is now checked like the VIP network.
+- `container-infrastructure-management.cluster.resize` reported the new node count as `previous_node_count`:
+  openstacksdk's `update_cluster` changes the cluster object in place. The count is now read before the update.
 - `compute.server.create` passed its boot volume, ports, networks, server group and security groups to Nova
   unchecked, and `attach_volume` and `add_security_group` their volume and group. With an administrator
   credential, another project's port, volume or group could be attached to a server of this project. Each is now

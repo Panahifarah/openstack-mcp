@@ -49,7 +49,9 @@ one with its JSON Schema.
 - **Project boundary.** Octavia's default policy shows an admin every project's load balancers, so every listing sends
   the call's `project_id`. Reading or changing another project's load balancer, listener, pool, member or monitor
   gives `scope_denied` before any preview. A VIP may be placed on the project's own network or on a shared or
-  external one; another project's private network is refused.
+  external one; another project's private network is refused, and a VIP subnet must be on the VIP network when both
+  are given. The same network rule applies to a member's `subnet_id`. A listener's `default_pool_id`, and a pool's
+  `loadbalancer_id` given together with `listener_id`, must belong to the project.
 - **Exposure.** Creating a listener opens a port on the VIP and is high risk. `allowed_cidrs` are validated.
 - **Previews** of a load balancer deletion show its VIP, listener and pool counts, floating IPs that point at the VIP
   (up to `50+`), and what `cascade` deletes.

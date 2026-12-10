@@ -156,6 +156,7 @@ def _resize(ctx: ExecutionContext, p: ResizeClusterArgs) -> ActionResult:
             ErrorCategory.INVALID_ARGUMENT,
             f"The cluster already has {p.node_count} worker node(s).",
         )
+    previous = cluster.node_count  # update_cluster changes the object in place
     _magnum(ctx).update_cluster(cluster, node_count=p.node_count)
     ctx.accepted()
     return ActionResult(
@@ -165,7 +166,7 @@ def _resize(ctx: ExecutionContext, p: ResizeClusterArgs) -> ActionResult:
         resource_name=cluster.name,
         state="UPDATE_IN_PROGRESS",
         final=False,
-        detail={"node_count": p.node_count, "previous_node_count": cluster.node_count},
+        detail={"node_count": p.node_count, "previous_node_count": previous},
     )
 
 

@@ -195,3 +195,171 @@ async def test_member_get_in_foreign_pool_is_refused(fake_cloud: FakeCloud) -> N
     out = await call(application, "get_resource", args)
     assert out.payload["error"]["category"] == "scope_denied", out.payload
     assert not history(fake_cloud, "GET", "/members")
+
+
+# ------------------------------------------------------------------------------- sources
+
+SUBNET = "e1000000-0000-0000-0000-0000000000e3"
+NET_OWN = "e0000000-0000-0000-0000-0000000000e4"
+NET_OTHER = "e0000000-0000-0000-0000-0000000000e5"
+
+
+def mock_net(cloud: FakeCloud, net_id: str, project: str, *, shared: bool = False) -> None:
+    body = {"id": net_id, "project_id": project, "shared": shared, "router:external": False}
+    cloud.mocker.get(f"{NEUTRON}/networks/{net_id}", json={"network": body})
+
+
+def mock_subnet(cloud: FakeCloud, net_id: str) -> None:
+    body = {"id": SUBNET, "network_id": net_id, "cidr": "10.0.0.0/24", "ip_version": 4}
+    cloud.mocker.get(f"{NEUTRON}/subnets/{SUBNET}", json={"subnet": body})
+
+
+MEMBER_ARGS = {"pool_id": POOL, "address": "10.0.0.5", "protocol_port": 80, "subnet_id": SUBNET}
+
+
+async def test_member_on_a_foreign_private_subnet_is_refused(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{OCTAVIA}/lbaas/pools/{POOL}", json=pool())
+    mock_subnet(fake_cloud, NET_OTHER)
+    mock_net(fake_cloud, NET_OTHER, PROJECT_B)
+    out = await run(application, "load-balancer.member.create", MEMBER_ARGS)
+    assert out.payload["error"]["category"] == "scope_denied", out.payload
+    assert not history(fake_cloud, "POST", "/members")
+
+
+@pytest.mark.parametrize(("net_id", "project", "shared"), [
+    (NET_OWN, None, False), (NET_OTHER, PROJECT_B, True),
+])  # fmt: skip
+async def test_member_on_a_usable_subnet_is_added(
+    fake_cloud: FakeCloud, net_id: str, project: str | None, shared: bool
+) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{OCTAVIA}/lbaas/pools/{POOL}", json=pool())
+    mock_subnet(fake_cloud, net_id)
+    mock_net(fake_cloud, net_id, project or lb()["project_id"], shared=shared)
+    fake_cloud.mocker.post(f"{OCTAVIA}/lbaas/pools/{POOL}/members", status_code=201, json=member())
+    fake_cloud.mocker.get(LB_URL, json={"loadbalancer": lb()})
+    out = await run(application, "load-balancer.member.create", MEMBER_ARGS)
+    assert out.payload["status"] == "accepted", out.payload
+    (request,) = history(fake_cloud, "POST", "/members")
+    assert request.json() == {
+        "member": {"address": "10.0.0.5", "protocol_port": 80, "subnet_id": SUBNET}
+    }
+
+
+async def test_listener_with_a_foreign_default_pool_is_refused(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(LB_URL, json={"loadbalancer": lb()})
+    fake_cloud.mocker.get(f"{OCTAVIA}/lbaas/pools/{POOL}", json=pool(PROJECT_B))
+    params = {**LISTENER_ARGS, "default_pool_id": POOL}
+    out = await run(application, "load-balancer.listener.create", params)
+    assert out.payload["error"]["category"] == "scope_denied", out.payload
+    assert not history(fake_cloud, "POST", "/listeners")
+
+
+async def test_pool_with_a_foreign_load_balancer_is_refused(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    own = lb()["project_id"]
+    listener = {"id": LISTENER, "name": "http", "project_id": own, "load_balancers": [{"id": LB}]}
+    fake_cloud.mocker.get(f"{OCTAVIA}/lbaas/listeners/{LISTENER}", json={"listener": listener})
+    fake_cloud.mocker.get(LB_URL, json={"loadbalancer": lb(PROJECT_B)})
+    params = {
+        "protocol": "HTTP",
+        "lb_algorithm": "ROUND_ROBIN",
+        "listener_id": LISTENER,
+        "loadbalancer_id": LB,
+    }
+    out = await run(application, "load-balancer.pool.create", params)
+    assert out.payload["error"]["category"] == "scope_denied", out.payload
+    assert not history(fake_cloud, "POST", "lbaas/pools")
+
+
+async def test_vip_subnet_must_be_on_the_vip_network(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "medium")
+    mock_subnet(fake_cloud, NET_OTHER)
+    params = {"vip_subnet_id": SUBNET, "vip_network_id": NET_OWN}
+    out = await run(application, "load-balancer.load_balancer.create", params)
+    assert out.payload["error"]["category"] == "invalid_argument", out.payload
+    assert not history(fake_cloud, "POST", "lbaas/loadbalancers")
+
+
+async def test_vip_subnet_of_a_foreign_private_network_is_refused(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "medium")
+    mock_subnet(fake_cloud, NET_OTHER)
+    mock_net(fake_cloud, NET_OTHER, PROJECT_B)
+    out = await run(application, "load-balancer.load_balancer.create", {"vip_subnet_id": SUBNET})
+    assert out.payload["error"]["category"] == "scope_denied", out.payload
+    assert not history(fake_cloud, "POST", "lbaas/loadbalancers")
+
+
+# ------------------------------------------------------------------------------- other changes
+
+
+async def test_listener_delete_preview_names_the_default_pool(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    listener = {
+        "id": LISTENER,
+        "name": "http",
+        "protocol": "HTTP",
+        "protocol_port": 80,
+        "default_pool_id": POOL,
+        "project_id": lb()["project_id"],
+        "loadbalancers": [{"id": LB}],
+    }
+    url = f"{OCTAVIA}/lbaas/listeners/{LISTENER}"
+    fake_cloud.mocker.get(url, json={"listener": listener})
+    fake_cloud.mocker.delete(url, status_code=204)
+    fake_cloud.mocker.get(LB_URL, json={"loadbalancer": lb()})
+    args = {"operation": "load-balancer.listener.delete", "params": {"listener_id": LISTENER}}
+    preview = await call(application, "execute_service_operation", args)
+    deps = preview.payload["preview"]["dependencies"]
+    assert deps[0] == "HTTP port 80", preview.payload
+    assert POOL in deps[1]
+    out = await run(application, "load-balancer.listener.delete", {"listener_id": LISTENER})
+    assert out.payload["status"] == "accepted", out.payload
+    assert len(history(fake_cloud, "DELETE", url)) == 1
+
+
+async def test_pool_delete_preview_counts_members(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    url = f"{OCTAVIA}/lbaas/pools/{POOL}"
+    fake_cloud.mocker.get(url, json=pool())
+    fake_cloud.mocker.get(f"{url}/members", json={"members": [member()["member"]] * 2})
+    fake_cloud.mocker.delete(url, status_code=204)
+    args = {"operation": "load-balancer.pool.delete", "params": {"pool_id": POOL}}
+    preview = await call(application, "execute_service_operation", args)
+    assert preview.payload["preview"]["dependencies"] == ["2 member(s) are deleted with it"]
+    out = await run(application, "load-balancer.pool.delete", {"pool_id": POOL})
+    assert out.payload["status"] == "accepted", out.payload
+    assert len(history(fake_cloud, "DELETE", url)) == 1
+
+
+async def test_monitor_create_sends_its_checks(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{OCTAVIA}/lbaas/pools/{POOL}", json=pool())
+    fake_cloud.mocker.post(
+        f"{OCTAVIA}/lbaas/healthmonitors",
+        status_code=201,
+        json={"healthmonitor": {"id": MONITOR, "name": "hc"}},
+    )
+    params = {
+        "pool_id": POOL,
+        "type": "HTTP",
+        "delay": 5,
+        "timeout": 3,
+        "max_retries": 3,
+        "url_path": "/healthz",
+        "expected_codes": "200-204",
+    }
+    out = await run(application, "load-balancer.health_monitor.create", params)
+    assert out.payload["status"] == "accepted", out.payload
+    (request,) = history(fake_cloud, "POST", "/healthmonitors")
+    assert request.json()["healthmonitor"] == {k: v for k, v in params.items()}
+
+
+@pytest.mark.parametrize("field", [{"url_path": "healthz"}, {"expected_codes": "2xx"}])
+async def test_monitor_fields_are_validated(fake_cloud: FakeCloud, field: dict[str, str]) -> None:
+    application = app(fake_cloud, "high")
+    params = {"pool_id": POOL, "type": "HTTP", "delay": 5, "timeout": 3, "max_retries": 3}
+    out = await run(application, "load-balancer.health_monitor.create", {**params, **field})
+    assert out.payload["error"]["category"] == "invalid_argument", out.payload

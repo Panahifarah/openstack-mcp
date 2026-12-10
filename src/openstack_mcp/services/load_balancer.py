@@ -326,15 +326,25 @@ def _check_vip(ctx: ExecutionContext, p: CreateLoadBalancerArgs) -> Target:
     """The VIP may sit on the project's own network or on a shared or external one."""
     from openstack_mcp.tools.spec import Target
 
-    net = ctx.conn.network
     network_id = p.vip_network_id
     if p.vip_subnet_id:
-        subnet = net.get_subnet(p.vip_subnet_id)
-        network_id = subnet.network_id
-    network = net.get_network(network_id or "")
+        subnet_network = ctx.conn.network.get_subnet(p.vip_subnet_id).network_id
+        if network_id and network_id != subnet_network:
+            raise ToolError(
+                ErrorCategory.INVALID_ARGUMENT,
+                "vip_subnet_id is not on vip_network_id; give one of them.",
+            )
+        network_id = subnet_network
+    network = _usable_network(ctx, network_id or "")
+    return Target(type="network.network", id=network.id, name=network.name or None)
+
+
+def _usable_network(ctx: ExecutionContext, network_id: str) -> Any:
+    """The project's own network, or a shared or external one."""
+    network = ctx.conn.network.get_network(network_id)
     if not (network.is_shared or network.is_router_external):
         ensure_owned(ctx, network, "project_id", "network")
-    return Target(type="network.network", id=network.id, name=network.name or None)
+    return network
 
 
 def _create_lb(ctx: ExecutionContext, p: CreateLoadBalancerArgs) -> ActionResult:
@@ -462,6 +472,8 @@ class CreateListenerArgs(LoadBalancerRef, Wait):
 
 
 def _create_listener(ctx: ExecutionContext, p: CreateListenerArgs) -> ActionResult:
+    if p.default_pool_id:
+        _owned_pool(ctx, p.default_pool_id)
     attrs = p.model_dump(exclude_none=True, exclude={"wait"})
     listener = _octavia(ctx).create_listener(**attrs)
     ctx.targets.append(listener.id)
@@ -559,6 +571,9 @@ class CreatePoolArgs(Wait):
 def _pool_parent(ctx: ExecutionContext, p: CreatePoolArgs) -> Target:
     from openstack_mcp.tools.spec import Target
 
+    if p.loadbalancer_id and p.listener_id:
+        lb = _octavia(ctx).get_load_balancer(p.loadbalancer_id)
+        ensure_owned(ctx, lb, "project_id", "load balancer")
     if p.listener_id:
         obj = _octavia(ctx).get_listener(p.listener_id)
         ensure_owned(ctx, obj, "project_id", "listener")
@@ -648,6 +663,8 @@ class CreateMemberArgs(PoolRef):
 
 def _create_member(ctx: ExecutionContext, p: CreateMemberArgs) -> ActionResult:
     attrs = p.model_dump(exclude_none=True, exclude={"wait", "pool_id"})
+    if p.subnet_id:
+        _usable_network(ctx, ctx.conn.network.get_subnet(p.subnet_id).network_id)
     pool = _octavia(ctx).get_pool(p.pool_id)
     member = _octavia(ctx).create_member(p.pool_id, **attrs)
     ctx.targets.append(member.id)

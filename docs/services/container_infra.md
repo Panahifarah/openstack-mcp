@@ -39,7 +39,8 @@ one with its JSON Schema.
 - **No credentials.** Cluster templates' `http_proxy`, `https_proxy` and `no_proxy`, and clusters' `discovery_url`,
   are not returned. Kubeconfigs and cluster certificates are not offered.
 - **Shrinking is flagged.** `cluster.resize` is high risk; when it reduces the node count, the preview starts with a
-  warning that workers and their local data are removed. Resizing to the current count is refused.
+  warning that workers and their local data are removed. Resizing to the current count is refused. The result
+  reports the new and the previous node count.
 - Create, resize and delete return `accepted`; Magnum builds and changes clusters through Heat stacks.
 - Magnum lists only the token's project. Another project's cluster gives `scope_denied`.
 
