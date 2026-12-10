@@ -100,6 +100,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Cinder and Swift operations: volume update, extension, delete previews (attachments, snapshots, boot),
   snapshots, backup creation, restore into a new volume and deletion; container listing, creation and deletion,
   object deletion and sizes. No behaviour change. Coverage: Cinder 86% -> 96%, Swift 88% -> 94%.
+- Tests for the remaining Octavia paths: pool creation on a load balancer or on a listener (the load balancer to
+  wait for taken from the pool or, failing that, from the listener), a pool needs a parent, pool reads list their load
+  balancer and listener IDs, members without a subnet, VIP address, VIP and CIDR input checks, timeouts reported as
+  `accepted` with a warning, the cascade line and VIP-port guard in the delete preview, and a listener without a
+  default pool. No behaviour change. A whole-suite check found no other test that passes only because its operation
+  is above the test's risk level. Coverage: Octavia 90% -> 99%, total 95% -> 96%.
 - Tests for discovery: catalog endpoints filtered by region (endpoints without a region kept, the old `region`
   key read, services left without endpoints dropped, sorted by official type), version formatting and the `LATEST`
   sentinel, and each endpoint failure as `not_in_catalog`, `unauthorized` or `unreachable`. No behaviour change.

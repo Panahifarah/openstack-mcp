@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-10. Source: commit `e14e7b5` plus the uncommitted discovery tests. Python 3.13.5,
+Last updated: 2026-12-10. Source: commit `88dbfbd` plus the uncommitted Octavia tests. Python 3.13.5,
 `mcp` 2.3.0, openstacksdk 4.26.0.
 
 Statuses: Planned · Researching · In Progress · Implemented · Unit Tested · Integration Tested · Documented · Verified.
@@ -12,8 +12,8 @@ DevStack. **Verified** needs a dated live record. The only live record so far is
 
 | Group | Result | Command |
 |---|---|---|
-| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **771/771 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
-| Line + branch coverage | 95% (connection manager, policy engine, audit log and discovery 100%, settings 99%; lowest service modules: Octavia 90%, Heat and Swift 94%: some operations have no own test yet; Barbican, Designate, Magnum, Masakari and Zun 100%, Cinder 96%, Heat 94%, Nova 97%, Glance, Keystone and Manila 99%, Ironic 98%, Neutron 96%; `__main__` shows 32% because its transports are tested in subprocesses, which coverage does not measure) | `uv run pytest --cov` |
+| Unit, security and MCP tests (fake catalog and mocked Keystone, Nova, Neutron, Glance, Cinder, Placement, Octavia, Designate, Heat, Swift, Barbican, Manila, Ironic, Magnum, Trove, Masakari, Mistral, Zaqar, Aodh, Watcher, CloudKitty, Zun and Blazar responses via requests-mock; in-process and subprocess MCP clients) | **785/785 (100%)**, plus 13 integration tests skipped because no cloud was configured. Same result on Python 3.12 and 3.14 | `uv run pytest` |
+| Line + branch coverage | 96% (connection manager, policy engine, audit log and discovery 100%, settings 99%; lowest service modules: Heat and Swift 94%: some operations have no own test yet; Barbican, Designate, Magnum, Masakari and Zun 100%, Cinder 96%, Nova 97%, Glance, Keystone, Manila and Octavia 99%, Ironic 98%, Neutron 96%; lowest core modules: errors 92%, MCP server 93%; `__main__` shows 32% because its transports are tested in subprocesses, which coverage does not measure) | `uv run pytest --cov` |
 | Lint / format / types | ruff clean, ruff format clean, mypy `--strict` clean (57 source files; SDK calls now type-checked against openstacksdk's own annotations) | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy src` |
 | Live OpenStack | **Partial, 2026-12-09:** 12/13 passed, 1 skipped (no Cinder in the cloud) on a kolla-ansible 2026.2 all-in-one, executor and real MCP transports; the CI DevStack matrix has never run. See [live checks](#live-checks) | `.github/workflows/integration.yml`, [testing](development/testing.md#integration-tests) |
 
