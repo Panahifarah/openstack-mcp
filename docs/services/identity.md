@@ -67,15 +67,17 @@ Run with `execute_service_operation` (`operation` = the key below, `params` = th
 - **Project allowlist.** When the cloud profile lists `projects`, role grants and revokes, and project update,
   enable, disable and delete, must target a listed project; otherwise `scope_denied`.
 - **Self-protection.**
-  - Disabling or deleting the user the server runs as is refused with `conflict`.
+  - Disabling or deleting the user the server runs as is refused with `conflict`. The user is compared by the ID
+    Keystone resolves, not by the argument as given, because a backend may look IDs up case-insensitively.
   - The preview warns when a project, user or application credential is the one the server itself uses.
 - **Project deletion** previews child projects and role assignments, and states that resources in other services
-  are not deleted.
+  are not deleted. Previews count at most 50 of each (`50+`).
 - Keystone listings do not support markers. They are bounded by `limit`; Keystone's own `list_limit` may also
   truncate them.
 
 ## Known limitations
 
-- Not live tested.
+- Live tested only for argument-free reads and scope with a member credential (2026-12-09); the operations are
+  unit tested against mocked responses.
 - Domain and system role assignments, domain create and delete, and credential management are not implemented.
 - Role grants work on projects only.

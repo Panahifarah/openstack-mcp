@@ -24,6 +24,7 @@ from openstack_mcp.services.base import (
     ResourceDescriptor,
     ResourceId,
     SdkModel,
+    count_upto,
 )
 from openstack_mcp.tools.spec import Target
 
@@ -316,14 +317,15 @@ def _project_target(ctx: ExecutionContext, p: Any) -> Target:
 
 def _project_dependencies(ctx: ExecutionContext, p: Any) -> list[str]:
     deps = []
-    if ctx.project_id and p.project_id == ctx.project_id:
+    project = ctx.keystone.get_project(p.project_id)
+    if ctx.project_id and project.id == ctx.project_id:
         deps.append("this is the project the server itself is scoped to")
-    children = list(ctx.keystone.projects(parent_id=p.project_id))
-    if children:
-        deps.append(f"{len(children)} child project(s)")
-    assignments = list(ctx.keystone.role_assignments(scope_project_id=p.project_id))
-    if assignments:
-        deps.append(f"{len(assignments)} role assignment(s) on the project")
+    children = count_upto(ctx.keystone.projects(parent_id=project.id))
+    if children != "0":
+        deps.append(f"{children} child project(s)")
+    assignments = count_upto(ctx.keystone.role_assignments(scope_project_id=project.id))
+    if assignments != "0":
+        deps.append(f"{assignments} role assignment(s) on the project")
     deps.append(
         "resources in other services (servers, volumes, networks) are NOT deleted with the "
         "project and become orphaned"
@@ -474,12 +476,21 @@ def _user_target(ctx: ExecutionContext, p: Any) -> Target:
     return Target(type="user", id=user.id, name=user.name)
 
 
+def _is_server_user(ctx: ExecutionContext, user_id: str) -> bool:
+    """Whether ``user_id`` names the user this server runs as, compared by the ID Keystone resolves.
+
+    The argument is not compared as given: a backend may look IDs up case-insensitively.
+    """
+    current = ctx.conn.current_user_id
+    return current is not None and ctx.keystone.get_user(user_id).id == current
+
+
 def _user_dependencies(ctx: ExecutionContext, p: Any) -> list[str]:
     deps = []
-    if p.user_id == ctx.conn.current_user_id:
+    if _is_server_user(ctx, p.user_id):
         deps.append("this is the user the server itself authenticates as")
-    assignments = list(ctx.keystone.role_assignments(user_id=p.user_id))
-    deps.append(f"{len(assignments)} direct role assignment(s)")
+    assignments = count_upto(ctx.keystone.role_assignments(user_id=p.user_id))
+    deps.append(f"{assignments} direct role assignment(s)")
     return deps
 
 
@@ -521,7 +532,7 @@ def _update_user(ctx: ExecutionContext, p: UpdateUserArgs) -> ActionResult:
 
 def _set_user_enabled(enabled: bool) -> Any:
     def run(ctx: ExecutionContext, p: UserRef) -> ActionResult:
-        if not enabled and p.user_id == ctx.conn.current_user_id:
+        if not enabled and _is_server_user(ctx, p.user_id):
             raise ToolError(
                 ErrorCategory.CONFLICT, "Refusing to disable the user this server runs as."
             )
@@ -532,7 +543,7 @@ def _set_user_enabled(enabled: bool) -> Any:
 
 
 def _delete_user(ctx: ExecutionContext, p: UserRef) -> ActionResult:
-    if p.user_id == ctx.conn.current_user_id:
+    if _is_server_user(ctx, p.user_id):
         raise ToolError(ErrorCategory.CONFLICT, "Refusing to delete the user this server runs as.")
     ctx.keystone.delete_user(p.user_id, ignore_missing=False)
     return _result("identity.user.delete", "identity.user", None, id=p.user_id)

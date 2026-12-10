@@ -75,6 +75,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   are dropped from lists. Member credentials were never affected (Heat scopes them).
 - Error results raised by a tool's handler now report the authenticated project; an earlier entry claimed this for
   all errors, but it held only for errors outside the handler.
+- Tests for Keystone operations: self-protection by resolved ID, project previews and allowlist, user, project and
+  group changes, group membership, role grants for groups and inherited grants, application credential deletion.
+  Coverage: Keystone 74% -> 99%.
 - Tests for Manila operations: snapshot owners, share sources, waiting for create and extend (`error` as
   `conflict`), deletion, administrator export paths, granting and revoking access. Coverage: Manila 74% -> 99%.
 - Tests for Glance operations: private-filter pinning, delete preview (protection, servers booted from the image),
@@ -137,6 +140,10 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   Image calls go through `ctx.keystone` and `ctx.glance`, which require API v3 and v2.
 
 ### Fixed
+- The guard against disabling or deleting the user the server runs as compared the `user_id` argument as given,
+  so a differently cased ID that Keystone resolves to the same user (backends that look IDs up case-insensitively)
+  passed it. The user is now compared by the ID Keystone resolves. Project and user previews count up to 50 (`50+`)
+  instead of reading every page.
 - Manila snapshot ownership checks always passed: Manila returns a snapshot's `project_id` only from microversion
   2.17, and openstacksdk requests snapshots without one. With an admin credential, another project's snapshot could
   be read and deleted. The owner is now taken from the snapshot's share. `share.create` now also refuses another
