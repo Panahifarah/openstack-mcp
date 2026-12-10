@@ -100,6 +100,8 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Cinder and Swift operations: volume update, extension, delete previews (attachments, snapshots, boot),
   snapshots, backup creation, restore into a new volume and deletion; container listing, creation and deletion,
   object deletion and sizes. No behaviour change. Coverage: Cinder 86% -> 96%, Swift 88% -> 94%.
+- Tests for Zun container deletion and Masakari host maintenance. No behaviour change. Coverage: Zun 94% -> 100%,
+  Masakari 92% -> 100%.
 - Tests for Manila operations: snapshot owners, share sources, waiting for create and extend (`error` as
   `conflict`), deletion, administrator export paths, granting and revoking access. Coverage: Manila 74% -> 99%.
 - Tests for Glance operations: private-filter pinning, delete preview (protection, servers booted from the image),
