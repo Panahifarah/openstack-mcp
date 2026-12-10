@@ -100,6 +100,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Cinder and Swift operations: volume update, extension, delete previews (attachments, snapshots, boot),
   snapshots, backup creation, restore into a new volume and deletion; container listing, creation and deletion,
   object deletion and sizes. No behaviour change. Coverage: Cinder 86% -> 96%, Swift 88% -> 94%.
+- Tests for the connection manager, policy engine and audit log: the post-auth project check (not cached on
+  failure), one base connection per cloud and region shared by project scopes, `close_all`, named clouds unaffected
+  by `OS_*` credential variables (openstacksdk 4.26 also keeps those apart, so this guards the result), the secure
+  file and `interface`, registration by the most permissive profile and per-call checks by the call's own profile,
+  audit to a file or stderr (never stdout) with one handler and no propagation. No behaviour change. Coverage:
+  connection 81% -> 100%, policy 84% -> 100%, audit 67% -> 100%.
 - Tests for Zun container deletion and Masakari host maintenance. No behaviour change. Coverage: Zun 94% -> 100%,
   Masakari 92% -> 100%.
 - Tests for Manila operations: snapshot owners, share sources, waiting for create and extend (`error` as
