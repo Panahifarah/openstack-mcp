@@ -82,6 +82,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   owner, gateway, DNS) and delete preview, port delete previews, router create, delete preview, interfaces and
   gateway clearing, floating IP association previews, disassociation and release, security groups and rules
   (open-port warning, two remotes, foreign rules). No behaviour change. Coverage: Neutron 74% -> 96%.
+- Tests for Ironic operations: power waits (the resulting state per target, `last_error` as `conflict`, accepted
+  without wait), maintenance on and off without unfiltered node reads, protected-node preview.
+  Coverage: Ironic 77% -> 98%.
 - Tests for Manila operations: snapshot owners, share sources, waiting for create and extend (`error` as
   `conflict`), deletion, administrator export paths, granting and revoking access. Coverage: Manila 74% -> 99%.
 - Tests for Glance operations: private-filter pinning, delete preview (protection, servers booted from the image),
@@ -144,6 +147,10 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   Image calls go through `ctx.keystone` and `ctx.glance`, which require API v3 and v2.
 
 ### Fixed
+- `baremetal.node.set_maintenance` and `unset_maintenance` used openstacksdk calls that re-read the whole node
+  afterwards, so `driver_info` (BMC credentials) and `instance_info` were fetched into the server despite the field
+  allowlist; they were never returned to the client. Maintenance mode is now changed with the SDK's request helper,
+  and the node is re-read with the allowlist.
 - The guard against disabling or deleting the user the server runs as compared the `user_id` argument as given,
   so a differently cased ID that Keystone resolves to the same user (backends that look IDs up case-insensitively)
   passed it. The user is now compared by the ID Keystone resolves. Project and user previews count up to 50 (`50+`)

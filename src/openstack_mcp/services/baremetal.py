@@ -217,8 +217,24 @@ class MaintenanceArgs(NodeRef):
     reason: str | None = Field(default=None, max_length=255)
 
 
+def _maintenance_action(
+    ctx: ExecutionContext, node_id: str, verb: str, body: dict[str, Any] | None = None
+) -> Any:
+    """Change maintenance mode, then re-read the node with the field allowlist.
+
+    openstacksdk's set_node_maintenance and unset_node_maintenance re-read the node without a
+    field list afterwards, which would fetch ``driver_info`` (BMC credentials) and
+    ``instance_info``. The SDK's own request helper is used without that re-read.
+    """
+    from openstack.baremetal.v1.node import Node as SdkNode
+
+    proxy = _ironic(ctx)
+    proxy._get_resource(SdkNode, node_id)._do_maintenance_action(proxy, verb, body)
+    return _get_node(ctx, node_id)
+
+
 def _maintenance_on(ctx: ExecutionContext, p: MaintenanceArgs) -> ActionResult:
-    node = _ironic(ctx).set_node_maintenance(p.node_id, reason=p.reason)
+    node = _maintenance_action(ctx, p.node_id, "put", {"reason": p.reason})
     return ActionResult(
         operation="baremetal.node.set_maintenance",
         resource_type="baremetal.node",
@@ -230,7 +246,7 @@ def _maintenance_on(ctx: ExecutionContext, p: MaintenanceArgs) -> ActionResult:
 
 
 def _maintenance_off(ctx: ExecutionContext, p: NodeRef) -> ActionResult:
-    node = _ironic(ctx).unset_node_maintenance(p.node_id)
+    node = _maintenance_action(ctx, p.node_id, "delete")
     return ActionResult(
         operation="baremetal.node.unset_maintenance",
         resource_type="baremetal.node",

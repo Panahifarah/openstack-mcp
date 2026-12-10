@@ -38,15 +38,16 @@ one with its JSON Schema.
 
 - **Only safe fields are requested.** Every node and port read sends Ironic a `fields` allowlist, so `driver_info`
   (BMC credentials), `instance_info` (config drives, image details), `driver_internal_info`, `extra` and
-  `properties` never reach this server.
+  `properties` never reach this server. This includes the node read after a maintenance change: openstacksdk's
+  `set_node_maintenance` and `unset_node_maintenance` re-read the whole node, so they are not used.
 - **No provisioning actions.** `provide` can start automated cleaning, which erases disks, and `deleted` tears down
   the instance; neither is offered, nor are deploy, rescue, inspection, BIOS, RAID or firmware steps.
 - **Power changes are high risk.** The preview starts with a warning when an instance runs on the node. With `wait`,
   the operation polls until Ironic reports the requested state; an Ironic `last_error` is reported as `conflict`.
-- Maintenance on and off are medium risk.
+- Maintenance on and off are medium risk; they run without a preview and return the node's state after the change.
 - Ironic's default policy allows admins, and project owners or lessees for their own nodes.
 
 ## Known limitations
 
-- Not live tested. No node creation, enrolment, updates, port groups, allocations, chassis, VIF management, console
+- Not live tested; operations are unit tested against mocked responses. No node creation, enrolment, updates, port groups, allocations, chassis, VIF management, console
   or boot-device control yet.
