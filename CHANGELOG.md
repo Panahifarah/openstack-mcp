@@ -85,6 +85,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Ironic operations: power waits (the resulting state per target, `last_error` as `conflict`, accepted
   without wait), maintenance on and off without unfiltered node reads, protected-node preview.
   Coverage: Ironic 77% -> 98%.
+- Tests for Designate operations: zone create and delete (record-set count, foreign zone), record names at and below
+  the zone apex, record data validation, the existing-set preview, update and delete requests, and record set reads
+  with their zone. Coverage: Designate 77% -> 100%.
 - Tests for Manila operations: snapshot owners, share sources, waiting for create and extend (`error` as
   `conflict`), deletion, administrator export paths, granting and revoking access. Coverage: Manila 74% -> 99%.
 - Tests for Glance operations: private-filter pinning, delete preview (protection, servers booted from the image),
@@ -147,6 +150,15 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
   Image calls go through `ctx.keystone` and `ctx.glance`, which require API v3 and v2.
 
 ### Fixed
+- `get_resource` never passed a parent, so it could not read the types that have one (`dns.recordset`,
+  `load-balancer.member`, `object-store.object`, `instance-ha.host`). For a record set the request went to the zone
+  collection URL with an empty ID. `get_resource` now takes an optional `parent_id`, and like `list_resources`
+  requires it for these types and refuses it for others.
+- Swift objects read with a HEAD request had no name: openstacksdk keeps it only as the object's ID. Reading an
+  object failed with `internal`, and the `object-store.object.delete` preview named its target `<container>/None`.
+- The check that a record set name lies inside its zone compared string suffixes, so `badexample.org.` passed for
+  zone `example.org.`. Names are now compared label by label (the zone apex or a name below it). Record data also
+  refuses the DEL character, like the other control characters.
 - `baremetal.node.set_maintenance` and `unset_maintenance` used openstacksdk calls that re-read the whole node
   afterwards, so `driver_info` (BMC credentials) and `instance_info` were fetched into the server despite the field
   allowlist; they were never returned to the client. Maintenance mode is now changed with the SDK's request helper,

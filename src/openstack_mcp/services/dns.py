@@ -221,7 +221,7 @@ class RecordData(Args):
     @classmethod
     def _records(cls, v: list[str]) -> list[str]:
         for r in v:
-            if not r or len(r) > 1024 or re.search(r"[\x00-\x1f]", r):
+            if not r or len(r) > 1024 or re.search(r"[\x00-\x1f\x7f]", r):
                 raise ValueError("records must be 1-1024 printable characters each")
         return v
 
@@ -231,13 +231,19 @@ class CreateRecordsetArgs(ZoneRef, RecordData):
     type: RecordType
 
 
+def _in_zone(name: str, zone: str) -> bool:
+    """The zone apex or a name below it, compared label by label."""
+    name, zone = name.lower(), zone.lower()
+    return name == zone or name.endswith("." + zone)
+
+
 def _record_target(ctx: ExecutionContext, p: Any) -> Target:
     from openstack_mcp.tools.spec import Target
 
     zone = _owned_zone(ctx, p.zone_id)
     rid = getattr(p, "recordset_id", None)
     if rid is None:
-        if not p.name.lower().endswith(str(zone.name).lower()):
+        if not _in_zone(p.name, str(zone.name)):
             raise ToolError(
                 ErrorCategory.INVALID_ARGUMENT, f"{p.name} is not inside zone {zone.name}."
             )

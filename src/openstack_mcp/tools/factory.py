@@ -77,6 +77,15 @@ class ListControls(BaseModel):
     )
 
 
+def _check_parent(desc: ResourceDescriptor, parent_id: str | None) -> None:
+    if desc.parent and not parent_id:
+        raise ToolError(
+            ErrorCategory.INVALID_ARGUMENT, f"{desc.key} needs {desc.parent} (as parent_id)."
+        )
+    if not desc.parent and parent_id:
+        raise ToolError(ErrorCategory.INVALID_ARGUMENT, f"{desc.key} takes no parent_id.")
+
+
 def list_page(
     ctx: ExecutionContext,
     desc: ResourceDescriptor,
@@ -86,12 +95,7 @@ def list_page(
     parent_id: str | None,
     convert: Callable[[Any], Any],
 ) -> Page[Any]:
-    if desc.parent and not parent_id:
-        raise ToolError(
-            ErrorCategory.INVALID_ARGUMENT, f"{desc.key} needs {desc.parent} (as parent_id)."
-        )
-    if not desc.parent and parent_id:
-        raise ToolError(ErrorCategory.INVALID_ARGUMENT, f"{desc.key} takes no parent_id.")
+    _check_parent(desc, parent_id)
     query = filters.model_dump(exclude_none=True)
     size = ctx.list_limit(limit)
     if desc.marker_supported:
@@ -143,6 +147,7 @@ def fetch_one(
             ErrorCategory.UNSUPPORTED,
             f"{desc.key} has no single-item lookup; use the list with a filter.",
         )
+    _check_parent(desc, parent_id)
     obj = desc.get_fn(ctx, ident, parent_id)
     if obj is None:
         raise ToolError(ErrorCategory.NOT_FOUND, f"No {desc.name} {ident!r} in this scope.")

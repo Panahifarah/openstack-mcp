@@ -97,7 +97,11 @@ class SwiftObject(SdkModel):
 
     @classmethod
     def from_sdk(cls, obj: Any) -> Any:
-        model = super().from_sdk(obj)
+        raw = obj
+        if hasattr(obj, "to_dict") and getattr(obj, "name", None) is None:
+            # After a HEAD the SDK keeps the object name only as its id.
+            raw = {**obj.to_dict(computed=False), "name": getattr(obj, "id", None)}
+        model = super().from_sdk(raw)
         # Listings fill the body names; HEAD fills the header names.
         size = getattr(obj, "_bytes", None)
         model.size = size if size is not None else _int(getattr(obj, "content_length", None))
@@ -179,8 +183,8 @@ def _container_target(ctx: ExecutionContext, p: ContainerRef) -> Target:
 def _object_target(ctx: ExecutionContext, p: ObjectRef) -> Target:
     from openstack_mcp.tools.spec import Target
 
-    o = _swift(ctx).get_object_metadata(p.object, p.container)
-    return Target(type="object-store.object", id=f"{p.container}/{o.name}", name=o.name)
+    _swift(ctx).get_object_metadata(p.object, p.container)
+    return Target(type="object-store.object", id=f"{p.container}/{p.object}", name=p.object)
 
 
 def _container_deps(ctx: ExecutionContext, p: ContainerRef) -> list[str]:

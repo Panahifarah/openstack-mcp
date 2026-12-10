@@ -904,3 +904,34 @@ async def test_workflow_execution_list_drops_other_projects(fake_cloud: FakeClou
     assert not out.is_error, out.payload
     assert [i["workflow_name"] for i in out.payload["data"]["items"]] == ["backup"]
     assert "theirs" not in out.text
+
+
+async def test_object_get_reads_from_its_container(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.head(
+        f"{SWIFT}/backups/a.gz",
+        headers={"Content-Length": "12", "Content-Type": "application/gzip", "Etag": "abc"},
+    )
+    args = {"resource": "object-store.object", "id": "a.gz", "parent_id": "backups"}
+    out = await call(application, "get_resource", args)
+    assert not out.is_error, out.payload
+    assert out.payload["data"]["item"]["content_type"] == "application/gzip"
+    assert history(fake_cloud, "HEAD", "/backups/a.gz")
+
+
+async def test_object_delete_preview_names_the_object(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud, "high")
+    fake_cloud.mocker.head(f"{SWIFT}/backups/a.gz", headers={"Content-Length": "12"})
+    out = await call(
+        application,
+        "execute_service_operation",
+        {
+            "operation": "object-store.object.delete",
+            "params": {"container": "backups", "object": "a.gz"},
+        },
+    )
+    assert out.payload["status"] == "preview", out.payload
+    target = out.payload["preview"]["targets"][0]
+    assert target["id"] == "backups/a.gz"
+    assert target["name"] == "a.gz"
+    assert not history(fake_cloud, "DELETE")

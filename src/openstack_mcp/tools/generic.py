@@ -171,11 +171,15 @@ def build_generic_tools(settings: Settings, max_risk: Risk) -> list[ToolSpec]:
             __base__=ScopeArgs,
             resource=(literal(gettable), Field(description="Resource type.")),
             id=(NameOrId, Field(description="Resource ID.")),
+            parent_id=(
+                ResourceId | None,
+                Field(default=None, description="Parent resource ID, for types that have one."),
+            ),
         )
 
         def get_resource(ctx: ExecutionContext, args: Any) -> ResourceItem:
             desc = resources[args.resource]
-            obj = fetch_one(ctx, desc, args.id, None)
+            obj = fetch_one(ctx, desc, args.id, args.parent_id)
             return ResourceItem(
                 resource=args.resource, item=desc.model.from_sdk(obj).model_dump(mode="json")
             )

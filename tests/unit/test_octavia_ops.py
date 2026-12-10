@@ -176,3 +176,22 @@ async def test_monitor_delete_waits_for_the_pools_load_balancer(fake_cloud: Fake
     assert not out.is_error, out.payload
     assert out.payload["data"]["final"] is True
     assert out.payload["data"]["detail"] == {"load_balancer_id": LB}
+
+
+async def test_member_get_reads_through_its_pool(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(f"{OCTAVIA}/lbaas/pools/{POOL}", json=pool())
+    fake_cloud.mocker.get(f"{OCTAVIA}/lbaas/pools/{POOL}/members/{MEMBER}", json=member())
+    args = {"resource": "load-balancer.member", "id": MEMBER, "parent_id": POOL}
+    out = await call(application, "get_resource", args)
+    assert not out.is_error, out.payload
+    assert out.payload["data"]["item"]["address"] == "192.0.2.10"
+
+
+async def test_member_get_in_foreign_pool_is_refused(fake_cloud: FakeCloud) -> None:
+    application = app(fake_cloud)
+    fake_cloud.mocker.get(f"{OCTAVIA}/lbaas/pools/{POOL}", json=pool(PROJECT_B))
+    args = {"resource": "load-balancer.member", "id": MEMBER, "parent_id": POOL}
+    out = await call(application, "get_resource", args)
+    assert out.payload["error"]["category"] == "scope_denied", out.payload
+    assert not history(fake_cloud, "GET", "/members")

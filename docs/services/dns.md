@@ -1,6 +1,6 @@
 # DNS (Designate)
 
-Status: **Unit Tested** against mocked API responses with the real openstacksdk. **Not yet tested against a live
+Status: **Unit Tested** (every operation) against mocked API responses with the real openstacksdk. **Not yet tested against a live
 cloud**, and not enabled in the DevStack job yet. See [implementation status](../implementation-status.md).
 
 - API: DNS v2.
@@ -43,8 +43,10 @@ one with its JSON Schema.
 - **Live DNS.** A change to an existing record set can redirect traffic, so updates and deletions are high risk. Their
   previews show the current records and TTL, and for an update the new records. Creating a record set that already
   exists shows the existing one.
-- Names are fully qualified with the trailing dot. A record set name outside its zone is refused before any request.
-  Records are 1–1024 printable characters, at most 100 per set.
+- Names are fully qualified with the trailing dot. A record set name outside its zone is refused before any request:
+  it must be the zone apex or a name below it, compared label by label without regard to case. Records are 1–1024
+  characters without control characters, at most 100 per set.
+- Reading one record set with `get_resource` needs its zone as `parent_id`.
 - Designate applies changes asynchronously: results are `accepted` with the `PENDING` status.
 
 ## Known limitations
