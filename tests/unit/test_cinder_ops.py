@@ -171,3 +171,127 @@ async def test_retype_is_accepted_with_the_new_type(fake_cloud: FakeCloud) -> No
     assert out.payload["data"]["detail"] == {"new_type": "ssd"}
     sent = history(fake_cloud, "POST", "/action")[-1].json()
     assert sent == {"os-retype": {"new_type": "ssd", "migration_policy": "on-demand"}}
+
+
+# ------------------------------------------------------------------------------- more operations
+
+
+def op(name: str, params: dict[str, Any]) -> dict[str, Any]:
+    return {"operation": f"block-storage.{name}", "params": params}
+
+
+async def test_update_sends_only_the_given_fields(fake_cloud: FakeCloud) -> None:
+    application = app_for(fake_cloud, "low")
+    fake_cloud.mocker.get(f"{CINDER}/volumes/{VOL}", **vol(VOL, "available"))
+    fake_cloud.mocker.put(f"{CINDER}/volumes/{VOL}", json={"volume": volume(VOL, name="db")})
+    out = await run(
+        application,
+        "execute_service_operation",
+        op("volume.update", {"volume_id": VOL, "name": "db"}),
+    )
+    assert out.payload["status"] == "completed", out.payload
+    (request,) = history(fake_cloud, "PUT", f"/volumes/{VOL}")
+    assert request.json() == {"volume": {"name": "db"}}
+
+
+async def test_update_without_fields_is_refused(fake_cloud: FakeCloud) -> None:
+    application = app_for(fake_cloud, "low")
+    fake_cloud.mocker.get(f"{CINDER}/volumes/{VOL}", **vol(VOL, "available"))
+    out = await run(
+        application, "execute_service_operation", op("volume.update", {"volume_id": VOL})
+    )
+    assert out.payload["error"]["category"] == "invalid_argument", out.payload
+    assert not history(fake_cloud, "PUT")
+
+
+async def test_extend_must_grow(fake_cloud: FakeCloud) -> None:
+    application = app_for(fake_cloud, "medium")
+    fake_cloud.mocker.get(f"{CINDER}/volumes/{VOL}", **vol(VOL, "available"))
+    params = {"volume_id": VOL, "new_size": 10}
+    out = await run(application, "execute_service_operation", op("volume.extend", params))
+    assert out.payload["error"]["category"] == "invalid_argument", out.payload
+    assert "must exceed 10 GiB" in out.payload["error"]["message"]
+    assert not history(fake_cloud, "POST", "/action")
+
+
+async def test_delete_preview_lists_attachments_snapshots_and_boot(fake_cloud: FakeCloud) -> None:
+    application = app_for(fake_cloud, "high")
+    body = volume(VOL, bootable="true")
+    fake_cloud.mocker.get(f"{CINDER}/volumes/{VOL}", json={"volume": body})
+    fake_cloud.mocker.get(
+        f"{CINDER}/snapshots/detail", json={"snapshots": [{"id": SNAP, "volume_id": VOL}]}
+    )
+    out = await call(
+        application, "execute_service_operation", op("volume.delete", {"volume_id": VOL})
+    )
+    assert out.payload["preview"]["dependencies"] == [
+        "status in-use, 10 GiB",
+        "attached to server srv1 as /dev/vdb",
+        "1 snapshot(s) depend on it",
+        "the volume is bootable",
+    ], out.payload
+    (listing,) = history(fake_cloud, "GET", "/snapshots/detail")
+    assert listing.qs["volume_id"] == [VOL]
+
+
+async def test_snapshot_create_and_delete(fake_cloud: FakeCloud) -> None:
+    application = app_for(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{CINDER}/volumes/{VOL}", **vol(VOL, "available"))
+    snapshot = {"id": SNAP, "name": "s", "status": "creating", "volume_id": VOL,
+                "os-extended-snapshot-attributes:project_id": PROJECT_A}  # fmt: skip
+    fake_cloud.mocker.post(f"{CINDER}/snapshots", status_code=202, json={"snapshot": snapshot})
+    params = {"volume_id": VOL, "name": "s"}
+    out = await run(application, "execute_service_operation", op("snapshot.create", params))
+    assert out.payload["status"] == "accepted", out.payload
+    assert history(fake_cloud, "POST", "/snapshots")[0].json()["snapshot"]["volume_id"] == VOL
+    fake_cloud.mocker.get(f"{CINDER}/snapshots/{SNAP}", json={"snapshot": snapshot})
+    fake_cloud.mocker.delete(f"{CINDER}/snapshots/{SNAP}", status_code=202)
+    out = await run(
+        application, "execute_service_operation", op("snapshot.delete", {"snapshot_id": SNAP})
+    )
+    assert out.payload["data"]["state"] == "deleting", out.payload
+    assert len(history(fake_cloud, "DELETE", f"/snapshots/{SNAP}")) == 1
+
+
+async def test_foreign_snapshot_delete_is_refused(fake_cloud: FakeCloud) -> None:
+    application = app_for(fake_cloud, "high")
+    snapshot = {"id": SNAP, "os-extended-snapshot-attributes:project_id": PROJECT_B}
+    fake_cloud.mocker.get(f"{CINDER}/snapshots/{SNAP}", json={"snapshot": snapshot})
+    out = await run(
+        application, "execute_service_operation", op("snapshot.delete", {"snapshot_id": SNAP})
+    )
+    assert out.payload["error"]["category"] == "scope_denied", out.payload
+    assert not history(fake_cloud, "DELETE")
+
+
+async def test_backup_create_restore_and_delete(fake_cloud: FakeCloud) -> None:
+    application = app_for(fake_cloud, "high")
+    fake_cloud.mocker.get(f"{CINDER}/volumes/{VOL}", **vol(VOL, "in-use"))
+    backup = {"id": BACKUP, "name": "b", "status": "creating", "volume_id": VOL, "size": 10,
+              "project_id": PROJECT_A, "has_dependent_backups": False}  # fmt: skip
+    fake_cloud.mocker.post(f"{CINDER}/backups", status_code=202, json={"backup": backup})
+    params = {"volume_id": VOL, "name": "b", "is_incremental": True, "force": True}
+    out = await run(application, "execute_service_operation", op("backup.create", params))
+    assert out.payload["status"] == "accepted", out.payload
+    sent = history(fake_cloud, "POST", f"{CINDER}/backups")[0].json()["backup"]
+    assert (sent["volume_id"], sent["incremental"], sent["force"]) == (VOL, True, True)
+
+    fake_cloud.mocker.get(f"{CINDER}/backups/{BACKUP}", json={"backup": backup})
+    fake_cloud.mocker.post(
+        f"{CINDER}/backups/{BACKUP}/restore",
+        status_code=202,
+        json={"restore": {"backup_id": BACKUP, "volume_id": NEW}},
+    )
+    args = op("backup.restore", {"backup_id": BACKUP, "name": "copy"})
+    preview = await call(application, "execute_service_operation", args)
+    assert preview.payload["preview"]["dependencies"] == ["restores into a new volume"]
+    out = await run(application, "execute_service_operation", args)
+    assert out.payload["data"]["resource_id"] == NEW, out.payload
+    assert history(fake_cloud, "POST", "/restore")[0].json() == {"restore": {"name": "copy"}}
+
+    fake_cloud.mocker.delete(f"{CINDER}/backups/{BACKUP}", status_code=202)
+    out = await run(
+        application, "execute_service_operation", op("backup.delete", {"backup_id": BACKUP})
+    )
+    assert out.payload["data"]["state"] == "deleting", out.payload
+    assert len(history(fake_cloud, "DELETE", f"/backups/{BACKUP}")) == 1
