@@ -100,6 +100,10 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 - Tests for Cinder and Swift operations: volume update, extension, delete previews (attachments, snapshots, boot),
   snapshots, backup creation, restore into a new volume and deletion; container listing, creation and deletion,
   object deletion and sizes. No behaviour change. Coverage: Cinder 86% -> 96%, Swift 88% -> 94%.
+- Tests for discovery: catalog endpoints filtered by region (endpoints without a region kept, the old `region`
+  key read, services left without endpoints dropped, sorted by official type), version formatting and the `LATEST`
+  sentinel, and each endpoint failure as `not_in_catalog`, `unauthorized` or `unreachable`. No behaviour change.
+  Coverage: discovery 87% -> 100%.
 - Tests for settings edge cases: project IDs (UUID form, case-insensitive duplicates, at most 100), default region
   and default cloud must exist, `OS_REGION_NAME` as fallback region, unreadable, invalid, non-mapping and empty config
   files, bearer-token file errors and precedence over the variable, loopback hosts without a token, HTTP lists and
